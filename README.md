@@ -203,6 +203,27 @@ Dalam Tetapan Writer, **Bilangan versi** boleh jadi 1 (default), 2 atau 3.
 - Pembetulan dari semakan CEO minta satu versi sahaja.
 - API: `POST /api/tasks/:id/choose` dengan `{"n": 2}`. Langkah Writer ada `variants: [{text, parts}]` dan `chosen`.
 
+## Pustaka tulisan dan kalendar kandungan
+
+Tekan **📚 Pustaka** di bahagian atas PWA.
+
+**Pustaka**
+- Bila tugasan siap, setiap hasil Writer disimpan sendiri: teks siap post untuk caption, broadcast dan artikel, teks penuh untuk iklan dan skrip. Teks yang sama tidak disimpan dua kali.
+- Cari, tapis ikut jenis, **Salin**, **Padam**.
+- **☆/★ Pilihan**: Writer terima sehingga 2 tulisan berbintang dari jenis yang sama sebagai contoh gaya (bukan untuk disalin).
+- **Guna semula**: isi kotak arahan dengan `Guna pustaka #12 sebagai asas: `. Mana-mana arahan yang sebut `pustaka #12` (sehingga 3 item) dilampirkan teks item itu untuk CEO dan semua agent, dari PWA atau WhatsApp.
+
+**Kalendar kandungan**
+- Jenis tulisan baru `kalendar`. Contoh arahan: "Buat kalendar kandungan 7 hari untuk Facebook dan Instagram" atau "Tulis 7 caption untuk minggu depan".
+- Writer tulis setiap post dengan `=== POST n ===` dan label `TARIKH:` (YYYY-MM-DD), `PLATFORM:`, `CAPTION:`, `HASHTAG:`, `VISUAL:`. Writer diberi tarikh hari ini (waktu Malaysia) dan mula dari esok.
+- Setiap post jadi satu item Pustaka dengan tarikh, platform dan idea visual. Tab **🗓️ Kalendar** susun ikut hari. Tarikh dan status (`draf` / `dipost`) boleh ditukar.
+- Kalendar tidak guna beberapa versi.
+- Marketer auto-post nanti akan ambil post `draf` dari sini.
+
+**WhatsApp**: `pustaka` (5 terbaru), `pustaka raya` (cari), `kalendar` (post draf 7 hari akan datang).
+
+API: `GET /api/library?q=&format=&starred=1&kalendar=1`, `PATCH /api/library/:id` dengan `{tarikh, status, starred, text}`, `DELETE /api/library/:id`. Jadual SQLite `library`.
+
 ## WhatsApp CEO
 
 Beri arahan kepada CEO melalui WhatsApp bila berada di luar rumah. Server Ai Office login sebagai **peranti terpaut** kepada satu nombor WhatsApp bot, sama macam WhatsApp Web, menggunakan pustaka [Baileys](https://github.com/WhiskeySockets/Baileys).

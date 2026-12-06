@@ -86,6 +86,21 @@ SUARA: ayat yang dibaca (voice over)
 - Penutup dengan ajakan bertindak.
 - Panjang 500 hingga 900 patah perkataan. Tiada hashtag.`,
   },
+  kalendar: {
+    name: 'Kalendar kandungan',
+    social: true,
+    // Banyak post: dipecah oleh parseCalendar(), bukan structure().
+    guide: `- Rancang beberapa post untuk tempoh yang diminta (default 7 hari, satu post sehari). Ikut bilangan dan platform dalam arahan.
+- Pelbagaikan sudut: tips keselamatan, kisah pelanggan, promosi, soalan lazim, di sebalik tabir pemasangan.
+- Mulakan setiap post dengan baris sendiri: === POST 1 ===, === POST 2 ===, dan seterusnya.
+- Dalam setiap post, tulis label ini, setiap label di baris sendiri:
+TARIKH: YYYY-MM-DD
+PLATFORM: Facebook, Instagram atau TikTok
+CAPTION: caption lengkap dengan ajakan bertindak
+HASHTAG: hashtag sahaja
+VISUAL: idea gambar atau video ringkas untuk Editor
+- Jangan tulis apa-apa sebelum post pertama.`,
+  },
   umum: {
     name: 'Umum',
     social: false,
@@ -99,6 +114,7 @@ const join = (...parts) => parts.filter(Boolean).join('\n\n') || null;
 
 // Teka jenis tulisan dari teks tugasan. Urutan penting: "skrip TikTok" ialah skrip, bukan caption.
 const RULES = [
+  ['kalendar', /kalendar|calendar|content plan|jadual (post|kandungan)|seminggu|sebulan|\b\d+\s+(caption|post(ing)?)\b/],
   ['skrip_video', /skrip|script|storyboard/],
   ['iklan', /iklan|\bads?\b|meta ads|adcopy|ad copy/],
   // "CTA WhatsApp" dalam caption bukan broadcast: perlu "broadcast" atau "mesej WhatsApp".
@@ -132,9 +148,10 @@ export function validFormat(f) {
 }
 
 // Blok arahan jenis tulisan untuk Writer.
-export function formatBlock(id) {
+export function formatBlock(id, { today } = {}) {
   const f = FORMATS[id] || FORMATS.umum;
   let p = `\n\nJenis tulisan: ${f.name}\n${f.guide}`;
+  if (id === 'kalendar' && today) p += `\n- Hari ini ${today}. Mula dari esok kecuali arahan sebut tarikh lain.`;
   if (f.sections && id !== 'iklan') p += `\n\nTulis hasil dalam bahagian berlabel ini sahaja, ikut urutan, setiap label di baris sendiri: ${f.sections.map(x => x + ':').join(' ')}
 Jangan tulis apa-apa sebelum label pertama. Bahagian HASHTAG mengandungi hashtag sahaja.`;
   if (!f.social) p += '\n- Abaikan hashtag tetap untuk jenis tulisan ini.';
@@ -175,4 +192,24 @@ export function structure(text, id) {
   for (const label of f.sections) if (by[label]) sections.push({ label, text: by[label] });
   if (!sections.length) return null;
   return { sections, ready: f.ready ? f.ready(by) || null : null };
+}
+
+// Pecahkan hasil jenis "kalendar" kepada post. Setiap post: { tarikh, platform, visual, text } (text = caption + hashtag).
+const PRE = /^[ \t]*(?:#{1,4}[ \t]*)?(?:\*{1,2})?[ \t]*=*[ \t]*POST[ \t]*(\d+)\b.*$/i;
+const CAL = ['TARIKH', 'PLATFORM', 'CAPTION', 'HASHTAG', 'VISUAL'];
+const CRE = new RegExp(`^[ \\t]*(?:#{1,4}[ \\t]*)?(?:\\*{1,2})?[ \\t]*(${CAL.join('|')})[ \\t]*(?:\\*{1,2})?[ \\t]*:[ \\t]*(?:\\*{1,2})?[ \\t]*(.*)$`, 'i');
+export function parseCalendar(text) {
+  const posts = [];
+  let cur = null, key = null;
+  for (const line of String(text || '').split(/\r?\n/)) {
+    if (PRE.test(line) && !CRE.test(line)) { cur = {}; key = null; posts.push(cur); continue; }
+    if (!cur) continue;
+    const m = line.match(CRE);
+    if (m) { key = m[1].toUpperCase(); cur[key] = m[2] ? [m[2]] : []; } else if (key) cur[key].push(line);
+  }
+  const val = (p, k) => (p[k] || []).join('\n').trim().replace(/^\*+|\*+$/g, '').trim();
+  return posts.map(p => {
+    const d = val(p, 'TARIKH').match(/\d{4}-\d{2}-\d{2}/);
+    return { tarikh: d ? d[0] : null, platform: val(p, 'PLATFORM') || null, visual: val(p, 'VISUAL') || null, text: join(val(p, 'CAPTION'), val(p, 'HASHTAG')) };
+  }).filter(p => p.text);
 }

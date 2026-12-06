@@ -61,9 +61,10 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
   const style = step.agent === 'writer' ? writerBlock(settings?.writer || DEFAULTS.writer) : '';
   let p = `${style}${companyBlock(settings)}Arahan asal pemilik: "${instruction}"\n\nTugasan kau: ${step.task}`;
   if (step.agent === 'writer') {
-    p += formatBlock(step.format);
+    p += formatBlock(step.format, { today: step.today });
+    if (step.examples?.length) p += `\n\nContoh tulisan pilihan pemilik (⭐ dalam Pustaka) untuk jenis ini. Ikut gaya dan nada, jangan salin ayatnya:\n${step.examples.map((x, i) => `Contoh ${i + 1}:\n"""\n${clipC(x, 1500)}\n"""`).join('\n')}`;
     const n = settings?.writer?.variasi || 1;
-    if (n > 1 && !step.single) p += variantBlock(n);
+    if (n > 1 && !step.single && step.format !== 'kalendar') p += variantBlock(n);
   }
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;

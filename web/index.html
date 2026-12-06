@@ -46,6 +46,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
   <div class="stat" aria-live="polite">
     <span class="pill conn" id="conn">Menyambung…</span><button class="inst" id="inst" type="button">Pasang di skrin utama</button>
     <button class="pill setb" id="setOpen" type="button" aria-haspopup="dialog">⚙ Tetapan CEO</button>
+    <button class="pill setb" id="libOpen" type="button" aria-haspopup="dialog">📚 Pustaka</button>
     <button class="pill setb wab" id="waOpen" type="button" aria-haspopup="dialog"><i id="waDot"></i>WhatsApp</button>
     <span class="pill"><b id="sWork">0</b> bekerja</span>
     <span class="pill"><b id="sDone">0</b> langkah siap</span>
@@ -371,6 +372,28 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
   </form>
 </dialog>
 
+<style>
+.libbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.libbar input,.libbar select{flex:1 1 160px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink);font-size:16px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button{min-height:40px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:0 14px;font-weight:700}.tabs button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
+.libl{display:grid;gap:10px}.li{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.li .lh{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:13px;color:var(--mut)}.li .lh b{color:var(--ink)}
+.li .star{border:0;background:transparent;font-size:22px;min-width:44px;min-height:40px;color:var(--mut)}.li .star[aria-pressed="true"]{color:#e0a800}
+.li .la{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.li .la .cp{margin-top:0}.li input[type=date],.li select{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 8px}
+.li .vis{font-size:13px;color:var(--mut);margin:0}.dayh{font:600 15px Fredoka,Nunito,sans-serif;margin:8px 0 0}.li.past{opacity:.6}
+</style>
+<dialog class="setd" id="libDlg" aria-labelledby="libTitle">
+  <div class="seth"><h2 id="libTitle">📚 Pustaka tulisan</h2><button class="x" type="button" id="libClose" aria-label="Tutup">×</button></div>
+  <div class="setb2">
+    <div class="tabs" role="group" aria-label="Paparan">
+      <button type="button" data-tab="all" aria-pressed="true">Semua</button><button type="button" data-tab="star" aria-pressed="false">⭐ Pilihan</button><button type="button" data-tab="cal" aria-pressed="false">🗓️ Kalendar</button>
+    </div>
+    <div class="libbar"><input id="libQ" type="search" placeholder="Cari tulisan…" aria-label="Cari tulisan"><select id="libF" aria-label="Jenis tulisan"><option value="">Semua jenis</option></select></div>
+    <p class="hint" id="libHint">Tulisan Writer disimpan sendiri bila tugasan siap. ⭐ tulisan terbaik: Writer guna sebagai contoh gaya untuk jenis yang sama.</p>
+    <div class="libl" id="libList"></div>
+  </div>
+  <div class="setf"><span class="smsg" id="libMsg" role="status"></span><button class="btn2" type="button" id="libDone">Tutup</button></div>
+</dialog>
+
 <dialog class="setd agd" id="agDlg" aria-labelledby="agTitle">
   <form method="dialog">
     <div class="seth"><h2 id="agTitle">Agent</h2><button class="x" type="button" id="agClose" aria-label="Tutup">×</button></div>
@@ -401,7 +424,7 @@ const LOOK = {
   blaster: { c: '#d99a1e', h: '#3b2a1a', d: [640, 490] },
 };
 // Jenis tulisan Writer (server/formats.js).
-const FMT = { caption_fb: 'Caption FB', caption_ig: 'Caption IG', caption_tiktok: 'Caption TikTok', iklan: 'Iklan', skrip_video: 'Skrip video', broadcast_wa: 'Broadcast WA', artikel: 'Artikel', umum: 'Umum' };
+const FMT = { kalendar: 'Kalendar', caption_fb: 'Caption FB', caption_ig: 'Caption IG', caption_tiktok: 'Caption TikTok', iklan: 'Iklan', skrip_video: 'Skrip video', broadcast_wa: 'Broadcast WA', artikel: 'Artikel', umum: 'Umum' };
 const NAME = { ceo: 'CEO', writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster', system: 'Sistem' };
 const P = {};
 const sc = $('scene');
@@ -478,6 +501,7 @@ function describe(e) {
     if (e.status === 'error') return ['system', `tugasan #${e.taskId} gagal: ${short(e.error, 120)}`];
   }
   if (e.type === 'retry') return [e.agent, `gagal (${e.kind}), cuba semula ${e.attempt}/${e.of} dalam ${e.waitSec} saat: ${short(e.error, 80)}`];
+  if (e.type === 'library') return ['writer', `simpan ${e.ids.length} tulisan ke Pustaka (tugasan #${e.taskId})`];
   if (e.type === 'choice') return ['system', `tugasan #${e.taskId}: versi ${e.chosen} Writer dipilih`];
   if (e.type === 'approval') return ['system', `tugasan #${e.taskId}: ${NAME[e.agent] || e.agent} ${e.approved ? 'diluluskan' : 'ditolak'}${e.note ? ' (' + short(e.note, 60) + ')' : ''}`];
   if (e.type === 'review' && e.status === 'error') return ['system', `semakan CEO tugasan #${e.taskId} gagal, hasil diserah tanpa semakan`];
@@ -864,6 +888,75 @@ $('wrForm').addEventListener('submit', async e => {
     wrDirty = false; $('wrMsg').textContent = 'Disimpan. Terpakai mulai tugasan seterusnya.';
   } catch (err) { $('wrMsg').textContent = 'Gagal simpan: ' + err.message; $('wrMsg').classList.add('bad'); }
   $('wrSave').disabled = false;
+});
+
+// ---------- Pustaka dan kalendar ----------
+let libTab = 'all', libItems = [], libFmt = {}, libT;
+const DAYS = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
+const todayKL = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
+const dayName = d => { const x = new Date(d + 'T00:00:00Z'); return `${DAYS[x.getUTCDay()]}, ${x.getUTCDate()}/${x.getUTCMonth() + 1}/${x.getUTCFullYear()}`; };
+function libItemHtml(it) {
+  const cal = libTab === 'cal';
+  return `<div class="li${cal && it.tarikh < todayKL() ? ' past' : ''}" data-lib="${it.id}">
+    <div class="lh"><span><b>#${it.id}</b> · ${esc(libFmt[it.format] || 'Tulisan')}${it.platform ? ' · ' + esc(it.platform) : ''}${!cal && it.tarikh ? ' · ' + esc(it.tarikh) : ''}${it.status === 'dipost' ? ' · ✓ dipost' : ''}</span>
+      <button type="button" class="star" data-lstar aria-pressed="${it.starred ? 'true' : 'false'}" aria-label="Tulisan pilihan">${it.starred ? '★' : '☆'}</button></div>
+    <pre class="out">${esc(it.text)}</pre>
+    ${it.visual ? `<p class="vis">🎨 Visual: ${esc(it.visual)}</p>` : ''}
+    <div class="la"><button type="button" class="cp" data-lcopy>Salin</button><button type="button" class="cp" data-luse>Guna semula</button>
+      ${it.format === 'kalendar' || it.tarikh ? `<input type="date" data-ldate value="${esc(it.tarikh || '')}" aria-label="Tarikh post"><select data-lstat aria-label="Status">${['draf', 'dipost'].map(x => `<option ${x === it.status ? 'selected' : ''}>${x}</option>`).join('')}</select>` : ''}
+      <button type="button" class="cp" data-ldel>Padam</button></div></div>`;
+}
+function drawLib() {
+  const box = $('libList');
+  if (!libItems.length) { box.innerHTML = `<p class="hint">${libTab === 'cal' ? 'Tiada post berjadual. Cuba arahan: "Buat kalendar kandungan 7 hari untuk Facebook dan Instagram".' : libTab === 'star' ? 'Belum ada tulisan pilihan. Tekan ☆ pada tulisan terbaik.' : 'Tiada tulisan lagi.'}</p>`; return; }
+  if (libTab !== 'cal') { box.innerHTML = libItems.map(libItemHtml).join(''); return; }
+  let h = '', last = '';
+  for (const it of libItems) { if (it.tarikh !== last) { last = it.tarikh; h += `<h3 class="dayh">${esc(dayName(it.tarikh))}${it.tarikh === todayKL() ? ' · hari ini' : ''}</h3>`; } h += libItemHtml(it); }
+  box.innerHTML = h;
+}
+async function loadLib() {
+  const p = new URLSearchParams({ q: $('libQ').value.trim(), format: $('libF').value });
+  if (libTab === 'star') p.set('starred', '1');
+  if (libTab === 'cal') p.set('kalendar', '1');
+  try {
+    const j = await api('/api/library?' + p);
+    libItems = j.items;
+    if (!Object.keys(libFmt).length) { libFmt = j.formats; $('libF').innerHTML = '<option value="">Semua jenis</option>' + Object.entries(libFmt).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join(''); }
+    $('libMsg').textContent = ''; $('libMsg').classList.remove('bad');
+    drawLib();
+  } catch (err) {
+    $('libMsg').classList.add('bad');
+    $('libMsg').textContent = /Tiada laluan/.test(err.message) ? 'Server masih kod lama. Jalankan: bash office.sh restart' : 'Tak dapat baca pustaka: ' + err.message;
+  }
+}
+function openLib(tab) {
+  if (tab) { libTab = tab; for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab)); }
+  $('libDlg').showModal(); loadLib();
+}
+$('libOpen').addEventListener('click', () => openLib());
+for (const b of ['libClose', 'libDone']) $(b).addEventListener('click', () => $('libDlg').close());
+for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => openLib(b.dataset.tab));
+$('libQ').addEventListener('input', () => { clearTimeout(libT); libT = setTimeout(loadLib, 300); });
+$('libF').addEventListener('change', loadLib);
+const libPatch = (id, body) => api('/api/library/' + id, { method: 'PATCH', body: JSON.stringify(body) });
+$('libList').addEventListener('click', async e => {
+  const card = e.target.closest('[data-lib]'); if (!card) return;
+  const id = Number(card.dataset.lib), it = libItems.find(x => x.id === id);
+  const msg = t => { $('libMsg').textContent = t; };
+  try {
+    if (e.target.closest('[data-lcopy]')) { const b = e.target.closest('[data-lcopy]'); await navigator.clipboard.writeText(it.text); b.textContent = 'Disalin'; setTimeout(() => (b.textContent = 'Salin'), 1500); }
+    else if (e.target.closest('[data-lstar]')) { Object.assign(it, (await libPatch(id, { starred: !it.starred })).item); drawLib(); }
+    else if (e.target.closest('[data-luse]')) { $('libDlg').close(); $('cin').value = `Guna pustaka #${id} sebagai asas: `; $('cin').focus(); $('cin').dispatchEvent(new Event('input')); }
+    else if (e.target.closest('[data-ldel]')) { if (!confirm(`Padam #${id} dari pustaka?`)) return; await api('/api/library/' + id, { method: 'DELETE' }); libItems = libItems.filter(x => x.id !== id); drawLib(); msg(`#${id} dipadam.`); }
+  } catch (err) { msg('Gagal: ' + err.message); $('libMsg').classList.add('bad'); }
+});
+$('libList').addEventListener('change', async e => {
+  const card = e.target.closest('[data-lib]'); if (!card) return;
+  const id = Number(card.dataset.lib);
+  const body = e.target.matches('[data-ldate]') ? { tarikh: e.target.value || null } : e.target.matches('[data-lstat]') ? { status: e.target.value } : null;
+  if (!body) return;
+  try { const { item } = await libPatch(id, body); Object.assign(libItems.find(x => x.id === id), item); if (libTab === 'cal' && body.tarikh !== undefined) loadLib(); else drawLib(); $('libMsg').textContent = 'Disimpan.'; }
+  catch (err) { $('libMsg').textContent = 'Gagal: ' + err.message; $('libMsg').classList.add('bad'); }
 });
 
 // ---------- WhatsApp ----------

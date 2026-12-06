@@ -3,6 +3,7 @@ import { AGENTS, WORKERS, ceoPrompt, workerPrompt, reviewPrompt, redoPrompt, fal
 import { pickJsonObject } from './openclaw.js';
 import { loadSettings } from './settings.js';
 import { splitVariants } from './writer.js';
+import { refsBlock, today } from './library.js';
 import { classify } from './recovery.js';
 import { detectFormat, validFormat, stepKey } from './formats.js';
 
@@ -78,7 +79,8 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
 
   async function runTask(id) {
     const t = store.task(id);
-    const { instruction } = t;
+    // "pustaka #12" dalam arahan: teks item itu dilampirkan untuk CEO dan semua agent.
+    const instruction = t.instruction + refsBlock(store.lib, t.instruction);
     // Satu sesi OpenClaw bagi setiap rantaian susulan, supaya agent ingat kerja sebelumnya.
     const sk = `task-${t.root_id || t.id}`;
     const ctx = followupContext(t);
@@ -117,9 +119,11 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
         }
         const input = inputFor(plan, i);
         const task = s.note ? `${s.task}\nCatatan pemilik semasa lulus: ${s.note}` : s.task;
-        const out = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task }, instruction, input, settings, ctx?.latest[stepKey(s)] ?? (s.agent === 'writer' ? undefined : ctx?.latest[s.agent])), input?.agent || 'ceo', sk, s.format);
+        // Writer: contoh tulisan berbintang dari Pustaka untuk jenis yang sama, dan tarikh hari ini untuk kalendar.
+        const extra = s.agent === 'writer' ? { examples: store.lib.examples(s.format, 2).map(x => x.text), today: today() } : {};
+        const out = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task, ...extra }, instruction, input, settings, ctx?.latest[stepKey(s)] ?? (s.agent === 'writer' ? undefined : ctx?.latest[s.agent])), input?.agent || 'ceo', sk, s.format);
         // Writer beri beberapa versi: berhenti dan tunggu pemilik pilih satu.
-        const vs = s.agent === 'writer' && settings.writer.variasi > 1 ? splitVariants(out) : [];
+        const vs = s.agent === 'writer' && s.format !== 'kalendar' && settings.writer.variasi > 1 ? splitVariants(out) : [];
         if (vs.length) {
           s.variants = vs; s.seq = seq;
           store.setVariants(id, seq, vs);
@@ -153,6 +157,12 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
         }
       }
       const last = results.at(-1)?.agent || 'ceo';
+      // Simpan hasil Writer ke Pustaka (kalendar: satu item bagi setiap post). Gagal simpan tidak gagalkan tugasan.
+      let saved = [];
+      for (const r of results) if (r.agent === 'writer') {
+        try { saved = saved.concat(store.lib.addFromWriter(id, r.format, r.output)); } catch (e) { console.error('[pustaka]', e.message); }
+      }
+      if (saved.length) emit('library', { taskId: id, ids: saved });
       store.setTask(id, 'done', { summary });
       emit('task', { taskId: id, status: 'done', last, summary });
     } catch (e) {
