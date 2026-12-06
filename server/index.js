@@ -80,8 +80,8 @@ const server = createServer(async (req, res) => {
       if (req.method === 'POST' && url.pathname === '/api/whatsapp/logout') { await wa.logout(); return json(res, 200, wa.status()); }
       if (req.method === 'GET' && url.pathname === '/api/events') return json(res, 200, { events: store.events(60) });
       if (req.method === 'POST' && url.pathname === '/api/tasks') {
-        const { instruction } = await body(req);
-        return json(res, 201, { task: office.submit(instruction) });
+        const { instruction, parentId } = await body(req);
+        return json(res, 201, { task: office.submit(instruction, { parentId: parentId ?? null }) });
       }
       const ap = url.pathname.match(/^\/api\/tasks\/(\d+)\/approve$/);
       if (req.method === 'POST' && ap) {

@@ -18,7 +18,7 @@ function fakeLib({ registered = true } = {}) {
     makeWASocket: () => {
       const ev = new EventEmitter();
       const s = { ev, sent: [], user: { id: '60111111111:5@s.whatsapp.net' },
-        sendMessage: async (jid, c) => { s.sent.push({ jid, c }); },
+        sendMessage: async (jid, c) => { s.sent.push({ jid, c }); return { key: { id: 'BOT' + s.sent.length } }; },
         requestPairingCode: async n => { s.paired = n; return 'ABCD1234'; },
         end: () => {}, logout: async () => {} };
       sockets.push(s);
@@ -212,4 +212,57 @@ test('kelulusan melalui WhatsApp: mesej diminta, lulus dengan catatan, laporan d
   sock.ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom('60123456789@s.whatsapp.net', 'tolak')] });
   await tick();
   assert.match(sock.sent.at(-1).c.text, /Tiada tugasan yang menunggu/);
+});
+
+test('susulan: balas laporan bot atau #nombor jadi tugasan susulan dengan konteks', async () => {
+  const ceo = ['{"reply":"ok","steps":[{"agent":"editor","task":"Buat poster biru"}]}', '{"summary":"Poster biru siap","redo":[]}',
+               '{"reply":"ok","steps":[{"agent":"editor","task":"Tukar warna merah"}]}', '{"summary":"Poster merah siap","redo":[]}',
+               '{"reply":"ok","steps":[{"agent":"editor","task":"Besarkan logo"}]}', '{"summary":"Logo besar","redo":[]}'];
+  const calls = [];
+  const runAgent = async (agent, msg, o) => { calls.push({ agent, msg, sk: o.sessionKey }); return { text: agent === 'ceo' ? ceo.shift() : 'POSTER-' + calls.length }; };
+  const store = makeStore(openDb(':memory:'));
+  const office = createOffice({ store, runAgent });
+  saveWaSettings(store, { enabled: true, owner: '0123456789' });
+  const { lib, sockets } = fakeLib();
+  const wa = createWhatsApp({ office, store, authDir: mkdtempSync(join(tmpdir(), 'wa-')), loadLib: async () => lib, log: quiet });
+  await wa.start();
+  const sock = sockets[0];
+  sock.ev.emit('connection.update', { connection: 'open' });
+  const me = '60123456789@s.whatsapp.net';
+  let done = waitDone(office);
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom(me, 'Buat poster')] });
+  await done; await tick();
+  const report = sock.sent.findIndex(m => /✅ Tugasan #1 siap/.test(m.c.text));
+  assert.match(sock.sent[report].c.text, /Balas mesej ini/);
+  // Balas (quote) laporan
+  done = waitDone(office);
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: me, fromMe: false },
+    message: { extendedTextMessage: { text: 'tukar warna merah', contextInfo: { stanzaId: 'BOT' + (report + 1) } } } }] });
+  await done; await tick();
+  const t2 = store.task(2);
+  assert.equal(t2.parent_id, 1);
+  assert.equal(t2.root_id, 1);
+  assert.match(sock.sent.find(m => /Susulan untuk #1/.test(m.c.text)).c.text, /tugasan #2/);
+  const plan2 = calls.filter(c => c.agent === 'ceo')[2];
+  assert.match(plan2.msg, /SUSULAN/);
+  assert.match(plan2.msg, /Laporan: Poster biru siap/);
+  const ed2 = calls.filter(c => c.agent === 'editor')[1];
+  assert.match(ed2.msg, /Hasil kau sebelum ini[\s\S]*POSTER-2/);
+  assert.ok(calls.every(c => c.sk === 'task-1'), 'satu sesi untuk seluruh rantaian');
+  // #nombor
+  done = waitDone(office);
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom(me, '#2 besarkan logo')] });
+  await done; await tick();
+  const t3 = store.task(3);
+  assert.deepEqual([t3.instruction, t3.parent_id, t3.root_id], ['besarkan logo', 2, 1]);
+  const plan3 = calls.filter(c => c.agent === 'ceo')[4];
+  assert.match(plan3.msg, /#1[\s\S]*#2: "tukar warna merah"/);
+});
+
+test('susulan kepada tugasan yang belum siap ditolak', async () => {
+  const store = makeStore(openDb(':memory:'));
+  const office = createOffice({ store, runAgent: () => new Promise(() => {}) });
+  const t = office.submit('Kerja panjang');
+  assert.throws(() => office.submit('ubah', { parentId: t.id }), /belum selesai/);
+  assert.throws(() => office.submit('ubah', { parentId: 99 }), /Tiada tugasan #99/);
 });

@@ -19,12 +19,20 @@ export function createOffice({ store, runAgent }) {
     emit('agent', { agent, status, taskId, detail });
   }
 
-  function submit(instruction) {
+  // `parentId`: susulan kepada tugasan yang sudah siap atau gagal. CEO dapat konteks tugasan itu.
+  function submit(instruction, { parentId = null } = {}) {
     const text = String(instruction || '').trim();
     if (!text) throw new Error('Arahan kosong');
     if (text.length > 4000) throw new Error('Arahan terlalu panjang (had 4000 aksara)');
-    const id = store.createTask(text);
-    emit('task', { taskId: id, status: 'queued', instruction: text });
+    let link = {};
+    if (parentId != null) {
+      const p = store.task(Number(parentId));
+      if (!p) throw new Error(`Tiada tugasan #${parentId}`);
+      if (p.status !== 'done' && p.status !== 'error') throw new Error(`Tugasan #${p.id} belum selesai. Tunggu ia siap dulu.`);
+      link = { parentId: p.id, rootId: p.root_id || p.id };
+    }
+    const id = store.createTask(text, link);
+    emit('task', { taskId: id, status: 'queued', instruction: text, parentId: link.parentId || null });
     queue.push(id);
     pump();
     return store.task(id);
@@ -49,6 +57,9 @@ export function createOffice({ store, runAgent }) {
   async function runTask(id) {
     const t = store.task(id);
     const { instruction } = t;
+    // Satu sesi OpenClaw bagi setiap rantaian susulan, supaya agent ingat kerja sebelumnya.
+    const sk = `task-${t.root_id || t.id}`;
+    const ctx = followupContext(t);
     // Baca tetapan sekali bagi setiap tugasan: suntingan baharu terpakai pada tugasan seterusnya.
     const settings = loadSettings(store);
     const gated = new Set(settings.approval.agents);
@@ -59,7 +70,7 @@ export function createOffice({ store, runAgent }) {
         store.setTask(id, 'planning');
         emit('task', { taskId: id, status: 'planning' });
         setAgent('ceo', 'working', id, 'Merancang tugasan');
-        const p = await planWith(id, instruction, settings);
+        const p = await planWith(id, instruction, settings, sk, ctx);
         setAgent('ceo', 'idle');
         plan = { steps: p.steps.map(s => ({ agent: s.agent, task: s.task })) };
         store.savePlan(id, plan);
@@ -82,7 +93,7 @@ export function createOffice({ store, runAgent }) {
         }
         const input = inputFor(plan, i);
         const task = s.note ? `${s.task}\nCatatan pemilik semasa lulus: ${s.note}` : s.task;
-        s.output = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task }, instruction, input, settings), input?.agent || 'ceo');
+        s.output = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task }, instruction, input, settings, ctx?.latest[s.agent]), input?.agent || 'ceo', sk);
         store.savePlan(id, plan);
       }
 
@@ -94,14 +105,14 @@ export function createOffice({ store, runAgent }) {
       if (results.length && settings.review.enabled) {
         for (let round = 0; ; round++) {
           const canRedo = round < settings.review.maxRounds;
-          const r = await reviewWith(id, instruction, results, settings, canRedo, plan.steps.filter(s => s.decision === 'rejected'));
+          const r = await reviewWith(id, instruction, results, settings, canRedo, plan.steps.filter(s => s.decision === 'rejected'), sk, ctx);
           summary = r.summary;
           const redo = r.redo.filter(f => !gated.has(results[f.index].agent));
           if (!canRedo || !redo.length) break;
           for (const fix of redo) {
             const s = results[fix.index];
             s.output = await runStep(id, ++seq, s.agent, 'Pembetulan: ' + fix.feedback,
-              redoPrompt(s, instruction, inputFor(plan, idx[fix.index]), fix.feedback, settings), 'ceo');
+              redoPrompt(s, instruction, inputFor(plan, idx[fix.index]), fix.feedback, settings), 'ceo', sk);
             store.savePlan(id, plan);
           }
         }
@@ -140,13 +151,24 @@ export function createOffice({ store, runAgent }) {
   }
   const awaiting = () => store.tasksByStatus('awaiting');
 
-  async function runStep(id, seq, agent, task, prompt, from) {
+  // Konteks susulan: arahan dan laporan setiap tugasan terdahulu, dan hasil terakhir setiap agent.
+  function followupContext(t) {
+    if (!t.root_id) return null;
+    const history = [], latest = {};
+    for (const p of store.chain(t.root_id, t.id)) {
+      history.push({ id: p.id, instruction: p.instruction, summary: p.summary || p.reply || '', status: p.status });
+      for (const s of p.steps) if (s.status === 'done' && s.output) latest[s.agent] = s.output;
+    }
+    return { history, latest };
+  }
+
+  async function runStep(id, seq, agent, task, prompt, from, sk = `task-${id}`) {
     const sid = store.addStep(id, seq, agent, task);
     store.startStep(sid);
     setAgent(agent, 'working', id, task);
     emit('step', { taskId: id, seq, agent, status: 'running', task, from });
     try {
-      const { text } = await runAgent(agent, prompt, { sessionKey: `task-${id}` });
+      const { text } = await runAgent(agent, prompt, { sessionKey: sk });
       store.endStep(sid, 'done', { output: text });
       emit('step', { taskId: id, seq, agent, status: 'done', output: text });
       return text;
@@ -160,12 +182,12 @@ export function createOffice({ store, runAgent }) {
   }
 
   // Semakan CEO. Kalau CEO gagal atau tidak balas JSON, tugasan tetap siap: semakan hanya tambahan.
-  async function reviewWith(id, instruction, results, settings, canRedo, rejected = []) {
+  async function reviewWith(id, instruction, results, settings, canRedo, rejected = [], sk = `task-${id}`, ctx = null) {
     store.setTask(id, 'reviewing');
     emit('task', { taskId: id, status: 'reviewing' });
     setAgent('ceo', 'working', id, 'Menyemak hasil');
     try {
-      const { text } = await runAgent('ceo', reviewPrompt(instruction, results, settings, canRedo, rejected), { sessionKey: `task-${id}` });
+      const { text } = await runAgent('ceo', reviewPrompt(instruction, results, settings, canRedo, rejected, ctx), { sessionKey: sk });
       const obj = pickJsonObject(text);
       if (!obj) return { summary: text.slice(0, 2000) || null, redo: [] };
       const seen = new Set();
@@ -181,8 +203,8 @@ export function createOffice({ store, runAgent }) {
     }
   }
 
-  async function planWith(id, instruction, settings) {
-    const { text } = await runAgent('ceo', ceoPrompt(instruction, settings), { sessionKey: `task-${id}` });
+  async function planWith(id, instruction, settings, sk = `task-${id}`, ctx = null) {
+    const { text } = await runAgent('ceo', ceoPrompt(instruction, settings, ctx), { sessionKey: sk });
     const obj = pickJsonObject(text);
     if (obj && Array.isArray(obj.steps)) {
       const steps = obj.steps
