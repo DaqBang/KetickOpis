@@ -69,6 +69,23 @@ export function makeStore(db) {
     insEvent: db.prepare('INSERT INTO events (type, data) VALUES (?, ?)'),
     recentEvents: db.prepare('SELECT * FROM events ORDER BY id DESC LIMIT ?'),
     doneCount: db.prepare("SELECT agent, COUNT(*) AS n FROM steps WHERE status='done' GROUP BY agent"),
+    // Statistik untuk halaman detail agent.
+    taskStats: db.prepare(`SELECT COUNT(*) AS total,
+        SUM(status='done') AS done, SUM(status='error') AS error, SUM(status='awaiting') AS awaiting,
+        SUM(summary IS NOT NULL) AS reviewed, SUM(parent_id IS NOT NULL) AS followups,
+        SUM(date(created_at,'+8 hours')=date('now','+8 hours')) AS today,
+        AVG(CASE WHEN status='done' THEN (julianday(updated_at)-julianday(created_at))*86400 END) AS avgSec
+      FROM tasks`),
+    redoCount: db.prepare("SELECT COUNT(*) AS n FROM steps WHERE task LIKE 'Pembetulan:%'"),
+    rejectCount: db.prepare("SELECT COUNT(*) AS n FROM steps WHERE status='rejected'"),
+    recentTasks: db.prepare('SELECT id, instruction, status, reply, summary, error, parent_id, created_at, updated_at FROM tasks ORDER BY id DESC LIMIT ?'),
+    stepStats: db.prepare(`SELECT COUNT(*) AS total, SUM(status='done') AS done, SUM(status='error') AS error, SUM(status='rejected') AS rejected,
+        SUM(task LIKE 'Pembetulan:%') AS redo,
+        SUM(date(started_at,'+8 hours')=date('now','+8 hours')) AS today,
+        AVG(CASE WHEN status='done' THEN (julianday(finished_at)-julianday(started_at))*86400 END) AS avgSec
+      FROM steps WHERE agent=?`),
+    recentSteps: db.prepare(`SELECT s.id, s.task_id, s.seq, s.task, s.status, substr(s.output,1,600) AS output, s.error, s.started_at, s.finished_at, t.instruction
+      FROM steps s JOIN tasks t ON t.id=s.task_id WHERE s.agent=? ORDER BY s.id DESC LIMIT ?`),
     getSetting: db.prepare('SELECT value FROM settings WHERE key=?'),
     setSetting: db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')"),
   };
@@ -90,6 +107,18 @@ export function makeStore(db) {
     logEvent: (type, data) => Number(q.insEvent.run(type, JSON.stringify(data)).lastInsertRowid),
     events: (limit = 60) => q.recentEvents.all(limit).map(e => ({ id: e.id, type: e.type, at: e.at, ...JSON.parse(e.data) })),
     doneCounts: () => Object.fromEntries(q.doneCount.all().map(r => [r.agent, r.n])),
+    ceoDetail: (limit = 15) => {
+      const st = q.taskStats.get();
+      const stats = Object.fromEntries(Object.entries(st).map(([k, v]) => [k, v == null ? 0 : (k === 'avgSec' ? Math.round(v) : Number(v))]));
+      stats.redo = q.redoCount.get().n; stats.rejected = q.rejectCount.get().n;
+      const recent = q.recentTasks.all(limit).map(t => ({ ...t, agents: q.stepsOf.all(t.id).map(s => s.agent) }));
+      return { stats, recent };
+    },
+    agentDetail: (agent, limit = 15) => {
+      const st = q.stepStats.get(agent);
+      const stats = Object.fromEntries(Object.entries(st).map(([k, v]) => [k, v == null ? 0 : (k === 'avgSec' ? Math.round(v) : Number(v))]));
+      return { stats, recent: q.recentSteps.all(agent, limit) };
+    },
     getSetting: key => { const r = q.getSetting.get(key); return r ? JSON.parse(r.value) : null; },
     setSetting: (key, value) => q.setSetting.run(key, JSON.stringify(value)),
   };

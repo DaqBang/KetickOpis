@@ -88,6 +88,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
   <div class="down" id="down" role="status">Ai Office belum hidup.
     <small>Buka app OpenClaw dan biarkan satu sesi terminal terbuka. Halaman ini akan bersambung sendiri bila server sedia.</small></div>
   <div class="box"><div class="scene" id="scene"></div></div>
+  <p class="hintsc">Tekan mana-mana watak untuk lihat detail kerjanya.</p>
 </main>
 
 <style>
@@ -305,6 +306,30 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
   </form>
 </dialog>
 
+<style>
+.agd .seth h2 small{display:block;font:600 14px Nunito,sans-serif;color:var(--mut);margin-top:4px}
+.agnow{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--bg);font-weight:700}
+.agnow i{width:12px;height:12px;border-radius:50%;background:var(--mut);flex:none}.agnow i.on{background:var(--ok)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.tile{background:var(--bg);border-radius:12px;padding:10px 12px}
+.tile b{display:block;font:600 26px/1.1 Fredoka,Nunito,sans-serif}
+.tile span{font-size:13px;color:var(--mut)}
+.tile.hot{outline:2px solid #e0b43c}
+.rl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.rl button{width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:10px 12px;display:grid;gap:4px}
+.rl .top{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.rl .top span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rl small{color:var(--mut);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.hintsc{color:var(--mut);font-size:14px;margin:6px 2px 0}
+</style>
+<dialog class="setd agd" id="agDlg" aria-labelledby="agTitle">
+  <form method="dialog">
+    <div class="seth"><h2 id="agTitle">Agent</h2><button class="x" type="button" id="agClose" aria-label="Tutup">×</button></div>
+    <div class="setb2" id="agBody"></div>
+    <div class="setf"><span class="smsg" id="agMsg" role="status"></span><button class="btn2" type="button" id="agSet">⚙ Tetapan CEO</button><button class="btn2" type="button" id="agDone">Tutup</button></div>
+  </form>
+</dialog>
+
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -337,7 +362,10 @@ const sc = $('scene');
 }
 for (const [id, L] of Object.entries(LOOK)) {
   const el = document.createElement('div');
-  el.className = 'ag'; el.title = NAME[id];
+  el.className = 'ag'; el.title = 'Detail ' + NAME[id];
+  el.setAttribute('role', 'button'); el.tabIndex = 0;
+  el.addEventListener('click', () => openAgent(id));
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAgent(id); } });
   el.innerHTML = `<div class="bar"><i></i></div><div class="bub"></div><svg viewBox="0 0 44 64"><ellipse cx="22" cy="62" rx="14" ry="3.5" fill="rgba(0,0,0,.22)"/><g class="fp"><rect class="lg l1" x="14" y="44" width="7" height="17" rx="3" fill="#2a3135"/><rect class="lg l2" x="23" y="44" width="7" height="17" rx="3" fill="#2a3135"/><rect x="10" y="26" width="24" height="22" rx="8" fill="${L.c}"/><rect class="arm" x="29" y="30" width="7" height="14" rx="3.5" fill="${L.c}" style="filter:brightness(.85)"/><circle cx="22" cy="16" r="11" fill="#f2c7a0"/><path d="M11 15a11 11 0 0 1 22 0c-3-4-8-5-12-3c-3 1-7 1-10 3z" fill="${L.h}"/><circle cx="26" cy="17" r="1.6" fill="#1d2326"/><circle cx="19" cy="17" r="1.6" fill="#1d2326"/>${id === 'ceo' ? '<path d="M20 28l2 9l2-9z" fill="#1d2326"/>' : ''}</g></svg><div class="pap"></div><span class="tag">${NAME[id]}</span>`;
   sc.appendChild(el);
   P[id] = { id, d: L.d, x: L.d[0], y: L.d[1] + 46, t: null, el, bub: el.querySelector('.bub'), chain: Promise.resolve(), status: 'idle' };
@@ -559,6 +587,7 @@ function onEvent(e) {
   const d = describe(e); if (d) log(d[0], d[1], e.at);
   animate(e);
   if (e.type === 'task' || e.type === 'step' || e.type === 'approval') refreshTasks();
+  if (agOpen && (e.type === 'task' || e.type === 'step' || e.type === 'agent' || e.type === 'approval')) { clearTimeout(agT); agT = setTimeout(loadAgent, 400); }
 }
 
 let es;
@@ -723,6 +752,52 @@ $('waSave').addEventListener('click', () => waAct(() => api('/api/whatsapp', { m
 $('waPair').addEventListener('click', () => waAct(() => api('/api/whatsapp/pair', { method: 'POST', body: JSON.stringify({ number: $('waBot').value }) }), 'Meminta kod, tunggu sebentar…'));
 $('waLogout').addEventListener('click', () => { if (confirm('Putuskan WhatsApp bot dari Ai Office?')) waAct(() => api('/api/whatsapp/logout', { method: 'POST' }), 'Memutuskan…'); });
 api('/api/whatsapp').then(waShow).catch(() => {});
+
+// ---------- Detail agent ----------
+let agOpen = null, agT;
+const dur = s => !s ? '-' : s < 90 ? s + ' saat' : s < 5400 ? Math.round(s / 60) + ' minit' : (s / 3600).toFixed(1) + ' jam';
+const tile = (n, label, hot) => `<div class="tile${hot ? ' hot' : ''}"><b>${esc(n)}</b><span>${esc(label)}</span></div>`;
+function agentHtml(d) {
+  const a = d.agent, ceo = a.id === 'ceo', st = d.stats;
+  let h = `<div class="agnow"><i class="${a.status === 'working' ? 'on' : ''}"></i><span>${a.status === 'working' ? 'Sedang: ' + esc(short(a.detail || 'bekerja', 120)) : 'Lapang'}${d.queued ? ` · ${d.queued} dalam barisan` : ''}</span></div>`;
+  h += '<div class="tiles">' + (ceo
+    ? tile(st.today, 'Tugasan hari ini') + tile(st.total, 'Jumlah tugasan') + tile(st.done, 'Siap') + tile(st.error, 'Gagal')
+      + tile(st.awaiting, 'Tunggu kelulusan', st.awaiting > 0) + tile(st.followups, 'Susulan') + tile(st.reviewed, 'Laporan ditulis')
+      + tile(st.redo, 'Pembetulan diminta') + tile(st.rejected, 'Ditolak pemilik') + tile(dur(st.avgSec), 'Purata masa siap')
+    : tile(st.today, 'Langkah hari ini') + tile(st.done, 'Siap') + tile(st.error, 'Gagal') + tile(st.redo, 'Pembetulan')
+      + tile(st.rejected, 'Ditolak') + tile(dur(st.avgSec), 'Purata masa')) + '</div>';
+  h += `<h3 style="margin:4px 0 0;font:600 18px Fredoka,Nunito,sans-serif">${ceo ? 'Tugasan terkini' : 'Kerja terkini'}</h3>`;
+  if (!d.recent.length) return h + '<p class="hint">Belum ada kerja.</p>';
+  h += '<ul class="rl">' + d.recent.map(r => ceo
+    ? `<li><button type="button" data-goto="${r.id}"><span class="top"><span>#${r.id} ${r.parent_id ? '↪ #' + r.parent_id + ' ' : ''}${esc(r.instruction)}</span><span class="st ${esc(r.status)}">${STL[r.status] || esc(r.status)}</span></span>
+        <small>${esc(r.summary || r.reply || r.error || '')}${r.agents.length ? ' · ' + r.agents.map(x => NAME[x] || x).join(' → ') : ''}</small></button></li>`
+    : `<li><button type="button" data-goto="${r.task_id}"><span class="top"><span>#${r.task_id} ${esc(r.task)}</span><span class="st ${esc(r.status)}">${STL[r.status] || esc(r.status)}</span></span>
+        <small>${esc(r.output || r.error || '')}</small></button></li>`).join('') + '</ul>';
+  return h;
+}
+async function loadAgent() {
+  if (!agOpen) return;
+  try { const d = await api('/api/agents/' + agOpen); $('agBody').innerHTML = agentHtml(d); $('agMsg').textContent = ''; }
+  catch (err) { $('agMsg').textContent = 'Tak dapat baca detail: ' + err.message; }
+}
+function openAgent(id) {
+  agOpen = id;
+  const a = LOOK[id];
+  $('agTitle').innerHTML = `<span style="color:${a.c}">${esc(NAME[id])}</span><small>${esc({ ceo: 'Terima arahan, rancang, agih dan semak kerja pasukan', writer: 'Copywriting: caption, iklan, skrip', editor: 'Poster dan video', marketer: 'Jadual dan post ke media sosial', blaster: 'Balas mesej pelanggan' }[id])}</small>`;
+  $('agSet').classList.toggle('hide', id !== 'ceo');
+  $('agBody').innerHTML = '<p class="hint">Memuatkan…</p>';
+  $('agDlg').showModal();
+  loadAgent();
+}
+$('agDlg').addEventListener('close', () => { agOpen = null; });
+for (const b of ['agClose', 'agDone']) $(b).addEventListener('click', () => $('agDlg').close());
+$('agSet').addEventListener('click', () => { $('agDlg').close(); openSettings(); });
+$('agBody').addEventListener('click', e => {
+  const g = e.target.closest('[data-goto]'); if (!g) return;
+  $('agDlg').close();
+  const el = document.querySelector(`details[data-id="${g.dataset.goto}"]`);
+  if (el) { el.open = true; el.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' }); }
+});
 
 // Rehat kopi bila pejabat lapang.
 setInterval(() => {

@@ -100,3 +100,26 @@ test('tetapan kelulusan: kosongkan senarai, marketer terus jalan', async () => {
   assert.ok(calls.some(c => c.agent === 'marketer'));
   assert.throws(() => saveSettings(store, { ...loadSettings(store), approval: { agents: ['ceo'] } }), /tidak sah/);
 });
+
+test('detail CEO dan agent: statistik dan senarai terkini', async () => {
+  const { store, office, next } = setup();
+  const aw = next('awaiting');
+  const t = office.submit('Kempen');
+  await aw;
+  let d = office.detail('ceo');
+  assert.equal(d.agent.name, 'CEO');
+  assert.equal(d.stats.total, 1);
+  assert.equal(d.stats.awaiting, 1);
+  assert.equal(d.stats.today, 1);
+  assert.deepEqual(d.recent[0].agents, ['writer']);
+  const done = next('done');
+  office.decide(t.id, false, 'tak perlu');
+  await done;
+  d = office.detail('ceo');
+  assert.deepEqual([d.stats.done, d.stats.reviewed, d.stats.rejected], [1, 1, 1]);
+  assert.equal(d.recent[0].summary, 'Siap');
+  const w = office.detail('writer');
+  assert.deepEqual([w.stats.done, w.stats.total], [1, 1]);
+  assert.equal(w.recent[0].instruction, 'Kempen');
+  assert.equal(office.detail('bos'), null);
+});
