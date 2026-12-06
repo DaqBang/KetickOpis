@@ -66,7 +66,9 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     const { state, saveCreds } = await lib.useMultiFileAuthState(authDir);
     if (!state.creds.registered && !pairNumber) return set({ status: 'unpaired', code: null, me: null, error: null });
     set({ status: 'connecting', error: null });
-    const s = lib.makeWASocket({ auth: state, logger: lib.logger, browser: lib.browser, markOnlineOnConnect: false, syncFullHistory: false });
+    // Versi WhatsApp Web terkini: versi lama dalam pakej boleh menyebabkan "Couldn't link device".
+    const version = lib.fetchVersion ? await lib.fetchVersion() : undefined;
+    const s = lib.makeWASocket({ auth: state, logger: lib.logger, browser: lib.browser, version, markOnlineOnConnect: false, syncFullHistory: false });
     sock = s;
     s.ev.on('creds.update', saveCreds);
     s.ev.on('connection.update', async u => {
@@ -90,9 +92,11 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
           pairNumber = null;
           return set({ status: 'unpaired', code: null, me: null, error: 'WhatsApp telah dilog keluar. Sambung semula dengan kod baharu.' });
         }
-        // Semasa memasang, WhatsApp tutup sambungan sekali selepas kod diterima: sambung semula terus.
-        const wait = Math.min(60000, 2000 * 2 ** retry++);
-        set({ status: 'connecting', error: st.status === 'pairing' ? null : `Terputus (${code ?? 'rangkaian'}), cuba semula…` });
+        // Kod pasangan terikat kepada sambungan ini. Sambungan baharu perlukan kod baharu,
+        // jadi kod lama dibuang dan kod baharu diminta sebaik QR pertama sambungan baharu.
+        const wasPairing = st.status === 'pairing';
+        const wait = wasPairing ? 1000 : Math.min(60000, 2000 * 2 ** retry++);
+        set({ status: 'connecting', code: null, error: wasPairing ? 'Kod lama tamat. Kod baharu sedang diminta…' : `Terputus (${code ?? 'rangkaian'}), cuba semula…` });
         retryT = setTimeout(() => start().catch(e => set({ status: 'error', error: e.message })), wait);
       }
     });
@@ -202,12 +206,20 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
 async function defaultLoadLib() {
   const b = await import('@whiskeysockets/baileys');
   let logger;
-  try { logger = (await import('pino')).default({ level: 'silent' }); } catch {}
+  // Hanya ralat dicetak ke log server (bash office.sh logs), supaya masalah sambungan boleh disemak.
+  try { logger = (await import('pino')).default({ level: process.env.WA_LOG || 'error' }); } catch {}
   return {
     makeWASocket: b.default?.default || b.default || b.makeWASocket,
     useMultiFileAuthState: b.useMultiFileAuthState,
     DisconnectReason: b.DisconnectReason,
-    browser: b.Browsers?.ubuntu ? b.Browsers.ubuntu('Ai Office') : ['Ai Office', 'Chrome', '1.0'],
+    // Kod pasangan hanya diterima bila nama pelayar sah (Chrome). Nama tersuai ditolak oleh WhatsApp.
+    browser: b.Browsers?.macOS ? b.Browsers.macOS('Chrome') : ['Mac OS', 'Chrome', '14.4.1'],
+    fetchVersion: async () => {
+      try {
+        const r = await Promise.race([b.fetchLatestBaileysVersion(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 8000))]);
+        return r?.version;
+      } catch { return undefined; }
+    },
     logger,
   };
 }
