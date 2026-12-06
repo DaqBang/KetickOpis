@@ -125,3 +125,61 @@ test('alir Writer, Editor, Marketer: Marketer dapat teks Writer dan fail Editor'
   assert.match(mk, /Teks siap guna dari Writer[^]*Promo hebat 4 kamera/);
   assert.match(mk, /fb\.png/);
 });
+
+// ---------- B-8: visual dipasang pada draf Pustaka ----------
+
+test('kalendar: visual dipasang pada draf ikut penanda POST, urutan tak perlu sama', async () => {
+  const plan = '{"reply":"ok","steps":[{"agent":"writer","task":"Kalendar 3 hari","format":"kalendar"},{"agent":"editor","task":"Buat visual untuk setiap post"}]}';
+  const ed = `=== POST 2 ===\n${file('k2.png')}\n=== POST 1 ===\n${file('k1.png')}\n=== POST 3 ===\nTiada fail`;
+  const r = await run(plan, 'Kalendar dengan visual', { outputs: { writer: CAL(3), editor: ed } });
+  assert.equal(r.last.status, 'done');
+  const items = r.store.lib.list({ agent: 'writer' }).sort((a, b) => a.tarikh.localeCompare(b.tarikh));
+  assert.equal(items.length, 3);
+  assert.deepEqual(items[0].media.map(p => p.split('/').pop()), ['k1.png']);
+  assert.deepEqual(items[1].media.map(p => p.split('/').pop()), ['k2.png']);
+  assert.deepEqual(items[2].media, []);
+  // Hasil Editor sendiri masih disimpan sebagai item visual.
+  assert.equal(r.store.lib.list({ agent: 'editor' }).length, 1);
+});
+
+test('kalendar tanpa penanda: dipasang ikut urutan bila bilangan fail sama dengan bilangan post', () => {
+  const store = fresh();
+  const ids = store.lib.addFromWriter(1, 'kalendar', CAL(2));
+  const n = store.lib.pairMedia(ids, `${file('o1.png')}\n${file('o2.png')}`);
+  assert.equal(n, 2);
+  assert.match(store.lib.get(ids[0]).media[0], /o1\.png$/);
+  assert.match(store.lib.get(ids[1]).media[0], /o2\.png$/);
+});
+
+test('bilangan fail tidak sepadan dan tiada penanda: tiada apa dipasang (elak salah padan)', () => {
+  const store = fresh();
+  const ids = store.lib.addFromWriter(1, 'kalendar', CAL(3));
+  assert.equal(store.lib.pairMedia(ids, `${file('s1.png')}\n${file('s2.png')}`), 0);
+  assert.deepEqual(store.lib.get(ids[0]).media, []);
+});
+
+test('caption tunggal menerima semua fail Editor, dan fail luar ruang kerja diabaikan', () => {
+  const store = fresh();
+  const ids = store.lib.addFromWriter(1, 'caption_fb', 'CAPTION: Promo\nHASHTAG: #a');
+  const n = store.lib.pairMedia(ids, `${file('c1.png')} ${file('c2.png')} /etc/passwd`);
+  assert.equal(n, 1);
+  const m = store.lib.get(ids[0]).media;
+  assert.equal(m.length, 2);
+  assert.ok(m.every(p => p.startsWith(OC)));
+});
+
+test('pairMedia tanpa fail atau tanpa item pulang 0', () => {
+  const store = fresh();
+  const ids = store.lib.addFromWriter(1, 'caption_fb', 'CAPTION: x');
+  assert.equal(store.lib.pairMedia(ids, 'Siap, tiada fail'), 0);
+  assert.equal(store.lib.pairMedia([], file('z.png')), 0);
+  assert.equal(store.lib.pairMedia([9999], file('z.png')), 0);
+});
+
+test('Marketer tidak membuat salah padan: Editor tanpa Writer sebelumnya tidak memasang media', async () => {
+  const plan = '{"reply":"ok","steps":[{"agent":"editor","task":"Poster","format":"poster"}]}';
+  const r = await run(plan, 'Poster', { outputs: { editor: `Siap ${file('solo.png')}` } });
+  assert.equal(r.last.status, 'done');
+  assert.equal(r.store.lib.list({ agent: 'writer' }).length, 0);
+  assert.equal(r.store.lib.list({ agent: 'editor' }).length, 1);
+});

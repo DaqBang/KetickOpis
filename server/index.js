@@ -115,9 +115,9 @@ const server = createServer(async (req, res) => {
       if (req.method === 'GET' && url.pathname === '/api/library') {
         const p = url.searchParams;
         return json(res, 200, {
-          // Item Editor dilampirkan fail yang masih wujud (dibaca dari balasan Editor), supaya PWA boleh pratonton.
+          // Fail yang masih wujud dilampirkan supaya PWA boleh pratonton: item Editor dari balasannya, draf Writer dari visual yang dipasang.
           items: store.lib.list({ q: p.get('q') || '', format: p.get('format') || '', starred: p.get('starred') === '1', kalendar: p.get('kalendar') === '1', agent: p.get('visual') === '1' ? 'editor' : '' })
-            .map(it => ({ ...it, kind: kindName(it), files: it.agent === 'editor' ? extractFiles(it.text) : [] })),
+            .map(it => ({ ...it, kind: kindName(it), files: extractFiles(it.agent === 'editor' ? it.text : it.media.join('\n')) })),
           formats: { ...Object.fromEntries(Object.entries(FORMATS).map(([k, f]) => [k, f.name])), ...Object.fromEntries(Object.entries(VISUALS).map(([k, v]) => [k, v.name])), visual: 'Visual' },
           statuses: STATUSES,
         });
