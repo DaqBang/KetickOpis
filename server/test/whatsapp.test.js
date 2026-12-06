@@ -296,3 +296,17 @@ test('tugasan gagal dari PWA: pemilik dimaklumkan, balas "cuba" untuk cuba semul
   assert.ok(sock.sent.some(m => /dicuba semula/.test(m.c.text)));
   assert.ok(sock.sent.some(m => /✅ Tugasan #1 siap/.test(m.c.text)));
 });
+
+test('laporan siap: setiap jenis tulisan Writer dihantar, caption sebagai teks siap post', async () => {
+  const { office, sock } = await setup({
+    ceo: '{"reply":"ok","steps":[{"agent":"writer","format":"caption_ig","task":"Caption"},{"agent":"writer","format":"broadcast_wa","task":"Mesej"}]}',
+    worker: 'CAPTION:\nPasang CCTV.\nHASHTAG: #cctv\nMESEJ:\nSalam boss.',
+  });
+  const done = waitDone(office);
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom('60123456789@s.whatsapp.net', 'Caption IG dan broadcast')] });
+  await done; await tick();
+  const txt = sock.sent[1].c.text;
+  assert.match(txt, /\*Writer \(Caption Instagram\)\*\nPasang CCTV\.\n\n#cctv/);
+  assert.match(txt, /\*Writer \(Broadcast WhatsApp\)\*\nSalam boss\./);
+  assert.doesNotMatch(txt, /CAPTION:/);
+});

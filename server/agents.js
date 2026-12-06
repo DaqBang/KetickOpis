@@ -1,6 +1,6 @@
 import { DEFAULTS, companyText } from './settings.js';
 import { writerBlock, checkWriting } from './writer.js';
-import { formatBlock, formatList } from './formats.js';
+import { formatBlock, formatList, structure, keyName } from './formats.js';
 
 // Senarai agent Ai Office. `id` mesti sama dengan id agent dalam OpenClaw
 // (`openclaw agents list`).
@@ -30,7 +30,7 @@ function contextBlock(ctx, { outputs = true } = {}) {
   for (const h of ctx.history) p += `- #${h.id}: "${clipC(h.instruction, 500)}"${h.summary ? `\n  Laporan: ${clipC(h.summary, 800)}` : ''}\n`;
   if (outputs) {
     const ent = Object.entries(ctx.latest || {});
-    if (ent.length) p += '\nHasil terakhir setiap agent:\n' + ent.map(([a, o]) => `${NAMES[a] || a}:\n"""\n${clipC(o, 2000)}\n"""`).join('\n') + '\n';
+    if (ent.length) p += '\nHasil terakhir setiap agent:\n' + ent.map(([a, o]) => `${keyName(a, NAMES)}:\n"""\n${clipC(o, 2000)}\n"""`).join('\n') + '\n';
   }
   return p + '\nGuna hasil terdahulu sebagai asas. Ubah hanya apa yang pemilik minta, dan guna agent yang perlu sahaja.\n\n';
 }
@@ -63,6 +63,9 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
   if (step.agent === 'writer') p += formatBlock(step.format);
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
+  // Teks siap post dari Writer: Marketer dan Blaster guna terus, tanpa tulis semula.
+  const ready = previous?.agent === 'writer' && ['marketer', 'blaster'].includes(step.agent) && structure(previous.output, previous.format)?.ready;
+  if (ready) p += `\n\nTeks siap guna dari Writer. Guna teks ini TEPAT seperti ditulis, jangan ubah atau tulis semula kecuali tugasan kau minta:\n"""\n${ready}\n"""`;
   p += '\n\nBalas dengan hasil kerja kau sahaja, dalam Bahasa Malaysia kecuali diminta lain.';
   p += '\nKalau kau hasilkan fail (gambar, video, audio, PDF), simpan dalam folder workspace kau dan tulis laluan penuh setiap fail dalam balasan, supaya pemilik boleh lihat dan muat turun dari Ai Office.';
   return p;

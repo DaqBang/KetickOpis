@@ -174,6 +174,24 @@ Setiap langkah Writer ada satu jenis tulisan. Jenis itu menentukan struktur dan 
 - Jenis ditunjuk sebagai label di sebelah nama Writer dalam setiap tugasan, dan disimpan dalam lajur `steps.format`.
 - Struktur setiap jenis ada dalam `server/formats.js`.
 
+### Hasil berstruktur
+
+Writer tulis hasil dalam bahagian berlabel (contoh `CAPTION:` dan `HASHTAG:`). Server pecahkan hasil ikut label jenis tulisan itu.
+
+| Jenis | Bahagian | Teks siap post |
+|---|---|---|
+| Caption FB/IG/TikTok | CAPTION, HASHTAG | Caption + hashtag |
+| Iklan | TEKS UTAMA PENDEK, TEKS UTAMA PANJANG, TAJUK, PENERANGAN, BUTANG | Tiada (setiap bahagian diisi dalam ruangan berbeza di Ads Manager) |
+| Skrip video | SKRIP, CAPTION | Caption |
+| Broadcast WhatsApp | MESEJ | Mesej |
+| Artikel | TAJUK, ARTIKEL | Tajuk + artikel |
+
+- **PWA**: setiap bahagian ada butang **Salin**. Ada juga **📋 Salin siap post** dan **Salin teks penuh**. Hasil tanpa label dipapar seperti biasa.
+- **Marketer dan Blaster** yang terima hasil Writer dapat teks siap post dengan arahan supaya guna tepat seperti ditulis.
+- **WhatsApp**: laporan siap hantar teks siap post untuk caption, broadcast dan artikel (mudah forward). Skrip video dan iklan dihantar penuh. Beberapa jenis tulisan dalam satu tugasan dihantar semuanya, contoh *Writer (Caption Instagram)* dan *Writer (Broadcast WhatsApp)*.
+- **Susulan**: hasil terakhir Writer disimpan ikut jenis tulisan, jadi susulan pada caption tidak bercampur dengan broadcast.
+- API `GET /api/tasks`: langkah Writer ada `parts: { sections: [{label, text}], ready }`, atau `null` kalau tiada label.
+
 ## WhatsApp CEO
 
 Beri arahan kepada CEO melalui WhatsApp bila berada di luar rumah. Server Ai Office login sebagai **peranti terpaut** kepada satu nombor WhatsApp bot, sama macam WhatsApp Web, menggunakan pustaka [Baileys](https://github.com/WhiskeySockets/Baileys).

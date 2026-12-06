@@ -3,6 +3,7 @@
 // Bila tugasan siap, Laporan CEO, hasil akhir dan fail dihantar balik kepada pemilik.
 import { rmSync, mkdirSync } from 'node:fs';
 import { extractFiles, resolveAllowed } from './files.js';
+import { structure, stepKey, keyName } from './formats.js';
 
 export const DEFAULT_WA = { enabled: false, owner: '' };
 const MAX_FILES = 6;
@@ -186,11 +187,17 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     const done = t.steps.filter(s => s.status === 'done');
     // Hasil akhir bagi setiap agent: langkah terakhir agent itu (termasuk pembetulan).
     const latest = new Map();
-    for (const s of done) latest.set(s.agent, s);
+    for (const s of done) latest.set(stepKey(s), s);
     let msg = `✅ Tugasan #${t.id} siap: ${clip(t.instruction, 120)}`;
     if (t.summary) msg += `\n\n*Laporan CEO*\n${t.summary}`;
     else if (t.reply) msg += `\n\n*CEO:* ${t.reply}`;
-    for (const s of latest.values()) msg += `\n\n*${s.agent[0].toUpperCase() + s.agent.slice(1)}*\n${clip(s.output || '', 2500)}`;
+    for (const [k, s] of latest) {
+      // Writer: hantar teks siap post sahaja (mudah forward). Iklan dan hasil tanpa label: teks penuh.
+      // Teks siap post dipakai hanya bila ia mengandungi semua bahagian (skrip video: caption sahaja, jadi hantar penuh).
+      const st = s.agent === 'writer' ? structure(s.output, s.format) : null;
+      const ready = st?.ready && st.sections.every(x => st.ready.includes(x.text)) ? st.ready : null;
+      msg += `\n\n*${keyName(k, NAMES)}*\n${clip(ready || s.output || '', 2500)}`;
+    }
     msg += `\n\n_Balas mesej ini untuk minta perubahan pada tugasan #${t.id}._`;
     remember(await send(jid, { text: clip(msg, 12000) }), t.id);
     const files = [], seen = new Set();

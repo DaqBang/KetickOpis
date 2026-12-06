@@ -10,6 +10,7 @@ import { runAgent } from './openclaw.js';
 import { extractFiles, resolveAllowed, saveToShared } from './files.js';
 import { loadSettings, saveSettings, DEFAULTS, COMPANY_FIELDS, PROMPT_MAX } from './settings.js';
 import { createWhatsApp, saveWaSettings } from './whatsapp.js';
+import { structure } from './formats.js';
 import { loadWriter, saveWriter, WRITER_DEFAULTS, WRITER_FIELDS, WRITER_PROMPT_MAX, LANGS, EMOJIS } from './writer.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -118,7 +119,12 @@ const server = createServer(async (req, res) => {
 
 // Lampirkan fail yang disebut dalam hasil setiap langkah (hanya yang wujud dalam workspace OpenClaw).
 function withFiles(t) {
-  return { ...t, steps: t.steps.map(s => ({ ...s, files: s.output ? extractFiles(s.output) : [] })) };
+  return { ...t, steps: t.steps.map(s => ({
+    ...s,
+    files: s.output ? extractFiles(s.output) : [],
+    // Hasil Writer dipecah ikut bahagian (formats.js) supaya PWA boleh beri butang salin setiap bahagian.
+    ...(s.agent === 'writer' && s.output ? { parts: structure(s.output, s.format) } : {}),
+  })) };
 }
 
 function sendFile(req, res, url) {
