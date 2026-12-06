@@ -69,9 +69,9 @@ case "${1:-start}" in
     stop_one server
     # Server yang dihidupkan di luar skrip ini (pid tiada): hentikan ikut nama proses.
     if port_open "$PORT"; then
-      pkill -f "^node (index\.js|$ROOT/server/index\.js)" 2>/dev/null && echo "  server lama dihentikan"
+      pkill -f "node(\.real)? (index\.js|$ROOT/server/index\.js)$" 2>/dev/null && echo "  server lama dihentikan"
       sleep 2
-      port_open "$PORT" && pkill -9 -f "^node (index\.js|$ROOT/server/index\.js)" 2>/dev/null
+      port_open "$PORT" && pkill -9 -f "node(\.real)? (index\.js|$ROOT/server/index\.js)$" 2>/dev/null
       for _ in $(seq 1 10); do port_open "$PORT" || break; sleep 1; done
       port_open "$PORT" && echo "  AMARAN: port $PORT masih dipakai. Tutup sesi terminal lain yang menjalankan server."
     fi
