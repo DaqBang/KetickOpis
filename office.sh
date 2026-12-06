@@ -57,7 +57,7 @@ case "${1:-start}" in
       echo "Server sudah hidup."
     else
       echo "Menghidupkan server Ai Office..."
-      (cd "$ROOT/server" && spawn server node index.js)
+      (cd "$ROOT/server" && spawn server node "$ROOT/server/index.js")
       if ! wait_port "$PORT" 20; then
         echo "Server tidak hidup. Lihat: bash office.sh logs"; exit 1
       fi
@@ -69,7 +69,9 @@ case "${1:-start}" in
     stop_one server
     # Server yang dihidupkan di luar skrip ini (pid tiada): hentikan ikut nama proses.
     if port_open "$PORT"; then
-      pkill -f "^node index\.js" 2>/dev/null && echo "  server lama dihentikan"
+      pkill -f "^node (index\.js|$ROOT/server/index\.js)" 2>/dev/null && echo "  server lama dihentikan"
+      sleep 2
+      port_open "$PORT" && pkill -9 -f "^node (index\.js|$ROOT/server/index\.js)" 2>/dev/null
       for _ in $(seq 1 10); do port_open "$PORT" || break; sleep 1; done
       port_open "$PORT" && echo "  AMARAN: port $PORT masih dipakai. Tutup sesi terminal lain yang menjalankan server."
     fi
