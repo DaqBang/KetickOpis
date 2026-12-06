@@ -47,6 +47,8 @@ export function openDb(file) {
   // Susulan: tugasan baharu yang menyambung tugasan lain. root_id = tugasan asal dalam rantaian.
   if (!cols.includes('parent_id')) db.exec('ALTER TABLE tasks ADD COLUMN parent_id INTEGER');
   if (!cols.includes('root_id')) db.exec('ALTER TABLE tasks ADD COLUMN root_id INTEGER');
+  // Jenis tulisan untuk langkah Writer (formats.js).
+  if (!db.prepare('PRAGMA table_info(steps)').all().some(c => c.name === 'format')) db.exec('ALTER TABLE steps ADD COLUMN format TEXT');
   // Tugasan yang tergantung masa server mati: tandakan gagal supaya tidak kekal "running".
   db.exec(`UPDATE tasks SET status='error', error='Server dimulakan semula semasa tugasan berjalan' WHERE status IN ('queued','planning','running','reviewing');
            UPDATE steps SET status='error', error='Server dimulakan semula' WHERE status IN ('queued','running');`);
@@ -62,7 +64,7 @@ export function makeStore(db) {
     savePlan: db.prepare("UPDATE tasks SET plan=?, updated_at=datetime('now') WHERE id=?"),
     byStatus: db.prepare('SELECT * FROM tasks WHERE status=? ORDER BY id'),
     listTasks: db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT ?'),
-    insStep: db.prepare('INSERT INTO steps (task_id, seq, agent, task) VALUES (?,?,?,?)'),
+    insStep: db.prepare('INSERT INTO steps (task_id, seq, agent, task, format) VALUES (?,?,?,?,?)'),
     startStep: db.prepare("UPDATE steps SET status='running', started_at=datetime('now') WHERE id=?"),
     endStep: db.prepare("UPDATE steps SET status=?, output=?, error=?, finished_at=datetime('now') WHERE id=?"),
     stepsOf: db.prepare('SELECT * FROM steps WHERE task_id=? ORDER BY seq'),
@@ -101,7 +103,7 @@ export function makeStore(db) {
     savePlan: (id, plan) => q.savePlan.run(JSON.stringify(plan), id),
     tasksByStatus: status => q.byStatus.all(status).map(t => ({ ...t, steps: q.stepsOf.all(t.id) })),
     tasks: (limit = 50) => q.listTasks.all(limit).map(t => ({ ...t, steps: q.stepsOf.all(t.id) })),
-    addStep: (taskId, seq, agent, task) => Number(q.insStep.run(taskId, seq, agent, task).lastInsertRowid),
+    addStep: (taskId, seq, agent, task, format = null) => Number(q.insStep.run(taskId, seq, agent, task, format || null).lastInsertRowid),
     startStep: id => q.startStep.run(id),
     endStep: (id, status, { output = null, error = null } = {}) => q.endStep.run(status, output, error, id),
     logEvent: (type, data) => Number(q.insEvent.run(type, JSON.stringify(data)).lastInsertRowid),

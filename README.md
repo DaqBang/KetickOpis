@@ -153,6 +153,27 @@ Tekan watak **Writer** di pejabat, kemudian **⚙ Tetapan Writer**. Hanya Writer
 
 API: `GET /api/writer` dan `PUT /api/writer`. Disimpan dalam SQLite dengan kunci `writer`, berasingan dari Tetapan CEO.
 
+## Jenis tulisan Writer
+
+Setiap langkah Writer ada satu jenis tulisan. Jenis itu menentukan struktur dan had panjang hasil.
+
+| Kod | Jenis | Ringkasan |
+|---|---|---|
+| `caption_fb` | Caption Facebook | Hook, 3-6 ayat manfaat, CTA, 3-5 hashtag, 80-200 patah perkataan |
+| `caption_ig` | Caption Instagram | Hook < 125 aksara, perenggan pendek, CTA, 5-10 hashtag |
+| `caption_tiktok` | Caption TikTok | 1-3 ayat < 150 aksara, 3-5 hashtag |
+| `iklan` | Iklan (Meta Ads) | Teks utama pendek/panjang, tajuk < 40, penerangan < 30, butang |
+| `skrip_video` | Skrip video pendek | 30-60 saat, babak: VISUAL, TEKS SKRIN, SUARA, kemudian caption |
+| `broadcast_wa` | Broadcast WhatsApp | Mesra, < 600 aksara, tiada hashtag, "Balas STOP" di hujung |
+| `artikel` | Artikel / blog | Tajuk, pengenalan, 3-5 subtajuk, penutup, 500-900 patah perkataan |
+| `umum` | Umum | Ikut arahan tugasan |
+
+- CEO pilih jenis dalam pelan (`"format"` dalam setiap langkah writer). Kalau perlu beberapa jenis, CEO buat satu langkah writer untuk setiap jenis.
+- Kalau CEO tidak beri jenis, atau beri jenis yang tiada, server teka dari kata kunci dalam tugasan, kemudian arahan asal (contoh `skrip`, `iklan`, `broadcast`, `artikel`, `tiktok`, `instagram`/`ig`, `facebook`/`fb`). Tiada padanan: `umum`.
+- Jenis bukan media sosial (iklan, broadcast, artikel, umum) abaikan hashtag tetap dalam Tetapan Writer.
+- Jenis ditunjuk sebagai label di sebelah nama Writer dalam setiap tugasan, dan disimpan dalam lajur `steps.format`.
+- Struktur setiap jenis ada dalam `server/formats.js`.
+
 ## WhatsApp CEO
 
 Beri arahan kepada CEO melalui WhatsApp bila berada di luar rumah. Server Ai Office login sebagai **peranti terpaut** kepada satu nombor WhatsApp bot, sama macam WhatsApp Web, menggunakan pustaka [Baileys](https://github.com/WhiskeySockets/Baileys).

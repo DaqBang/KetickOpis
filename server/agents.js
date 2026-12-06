@@ -1,5 +1,6 @@
 import { DEFAULTS, companyText } from './settings.js';
 import { writerBlock, checkWriting } from './writer.js';
+import { formatBlock, formatList } from './formats.js';
 
 // Senarai agent Ai Office. `id` mesti sama dengan id agent dalam OpenClaw
 // (`openclaw agents list`).
@@ -49,14 +50,17 @@ ${team}
 
 Pecahkan arahan kepada langkah ikut urutan. Setiap langkah untuk SATU agent dari senarai di atas.
 Hasil setiap langkah akan dihantar kepada langkah seterusnya.
+Untuk setiap langkah writer, pilih "format" (jenis tulisan) dari senarai ini: ${formatList()}.
+Kalau perlu beberapa jenis tulisan, buat satu langkah writer untuk setiap jenis.
 Balas HANYA dengan JSON, tanpa teks lain, ikut bentuk ini:
-{"reply":"jawapan ringkas kepada pemilik dalam Bahasa Malaysia","steps":[{"agent":"writer","task":"arahan jelas untuk agent itu"}]}
+{"reply":"jawapan ringkas kepada pemilik dalam Bahasa Malaysia","steps":[{"agent":"writer","format":"caption_fb","task":"arahan jelas untuk agent itu"}]}
 Kalau arahan tidak perlukan pasukan, beri "steps": [].`;
 }
 
 export function workerPrompt(step, instruction, previous, settings, prior) {
   const style = step.agent === 'writer' ? writerBlock(settings?.writer || DEFAULTS.writer) : '';
   let p = `${style}${companyBlock(settings)}Arahan asal pemilik: "${instruction}"\n\nTugasan kau: ${step.task}`;
+  if (step.agent === 'writer') p += formatBlock(step.format);
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
   p += '\n\nBalas dengan hasil kerja kau sahaja, dalam Bahasa Malaysia kecuali diminta lain.';
