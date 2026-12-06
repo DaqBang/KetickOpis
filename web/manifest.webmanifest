@@ -1,0 +1,11 @@
+{
+  "name": "Ai Office",
+  "short_name": "Ai Office",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4efe6",
+  "theme_color": "#0d4f57",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

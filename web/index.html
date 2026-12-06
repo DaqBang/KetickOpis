@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d4f57">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Ai Office</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Ai Office, disambung ke server/ (Fasa 2). Animasi ikut event sebenar dari OpenClaw. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4efe6,#14191c);--ink:light-dark(#1d2326,#eef1ee);--mut:light-dark(#5d6669,#9aa6a8);
+--card:light-dark(#fffdf8,#1d2428);--line:light-dark(#e2d9ca,#2c363b);
+--wall:light-dark(#0d4f57,#0a2a30);--floor:light-dark(#e8d6b8,#3a3228);--plank:light-dark(#dcc6a2,#332c23);
+--desk:light-dark(#9a6b44,#6b4a30);--deskt:light-dark(#b9855a,#84603f);--glass:light-dark(#bfe2e6,#24434a);
+--win:light-dark(#cdeef5,#1b2c4a);--rug:light-dark(#e98a6b,#7a3d2e);--acc:#e8603c;--ok:#2f8f6b;--bad:#c0392b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px)}
+button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px 24px;padding:20px 0 14px}
+.top h1{font-size:clamp(30px,5vw,42px)}
+.top p{margin:4px 0 0;color:var(--mut)}
+.stat{display:flex;gap:8px;flex-wrap:wrap}
+.pill{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-weight:700;font-size:14px;white-space:nowrap}
+.pill b{color:var(--acc)}
+.conn::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--bad);margin-right:6px}
+.conn.on::before{background:var(--ok)}
+</style>
+<header class="wrap top">
+  <div>
+    <h1>Ai Office</h1>
+    <p>Beri arahan kepada CEO. Dia rancang dan agihkan kepada pasukan.</p>
+  </div>
+  <div class="stat" aria-live="polite">
+    <span class="pill conn" id="conn">Menyambung…</span>
+    <span class="pill"><b id="sWork">0</b> bekerja</span>
+    <span class="pill"><b id="sDone">0</b> langkah siap</span>
+  </div>
+</header>
+
+<style>
+.box{overflow-x:auto;border-radius:18px;box-shadow:0 10px 30px -14px rgba(0,0,0,.45)}
+.scene{position:relative;aspect-ratio:16/10;min-width:600px;background:var(--floor);overflow:hidden}
+.scene>svg{position:absolute;inset:0;width:100%;height:100%}
+.fl{fill:var(--floor)}.pl{stroke:var(--plank);stroke-width:2}.wl{fill:var(--wall)}.wn{fill:var(--win)}
+.gl{fill:var(--glass);opacity:.35;stroke:var(--glass);stroke-width:4}.dk{fill:var(--desk)}.dt{fill:var(--deskt)}
+.mn{fill:#22292c}.sc{fill:#7fd3e0}.rg{fill:var(--rug);opacity:.55}.lf{fill:#3f8a55}.pt{fill:#c8643f}
+.lb{font:600 15px Fredoka,sans-serif;fill:var(--ink);opacity:.55}
+.ag{position:absolute;width:44px;height:64px;transform:translate(-50%,-100%);cursor:pointer}
+.ag svg{width:100%;height:100%;overflow:visible}
+.ag .fp{transform-origin:center;transition:transform .15s}.ag.left .fp{transform:scaleX(-1)}
+.ag .lg{transform-box:fill-box;transform-origin:top center}
+.ag.walk .l1{animation:step .45s infinite alternate}.ag.walk .l2{animation:step .45s infinite alternate-reverse}
+.ag.walk svg{animation:bob .225s infinite alternate}.ag.work .arm{animation:bob .3s infinite alternate}
+@keyframes step{from{transform:rotate(-22deg)}to{transform:rotate(22deg)}}@keyframes bob{to{transform:translateY(-2px)}}
+.tag{position:absolute;top:100%;left:50%;transform:translateX(-50%);font:700 12px Nunito,sans-serif;white-space:nowrap;background:var(--card);color:var(--ink);padding:0 7px;border-radius:99px;margin-top:2px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.ag.hl{filter:drop-shadow(0 0 7px var(--acc))}
+.bub{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:#fff;color:#1d2326;border-radius:12px;padding:5px 9px;font:700 13px/1.25 Nunito,sans-serif;width:max-content;max-width:190px;box-shadow:0 3px 10px rgba(0,0,0,.25);opacity:0;transition:opacity .25s;pointer-events:none}
+.bub::after{content:"";position:absolute;top:100%;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:#fff}
+.bub.on{opacity:1}
+.bar{position:absolute;bottom:calc(100% + 2px);left:4px;right:4px;height:5px;border-radius:9px;background:rgba(0,0,0,.2);overflow:hidden;display:none}
+.ag.work .bar{display:block}.bar i{position:absolute;inset:0 auto 0 0;width:40%;background:var(--ok);border-radius:9px;animation:slide 1.2s infinite ease-in-out}
+@keyframes slide{0%{left:-40%}100%{left:100%}}
+.pap{position:absolute;width:14px;height:18px;background:#fff;border:2px solid #cfd6d8;border-radius:2px;right:-6px;top:30px;display:none}
+.ag.carry .pap{display:block}
+</style>
+<main class="wrap">
+  <div class="box"><div class="scene" id="scene"></div></div>
+</main>
+
+<style>
+.cmd{margin-top:16px;background:var(--wall);color:#eef6f5;border-radius:18px;padding:16px}
+.cmd h2{font-size:22px;margin-bottom:10px}
+.row{display:flex;gap:8px}
+.row textarea{flex:1;font-size:16px;min-height:48px;max-height:160px;border-radius:12px;border:0;padding:12px 14px;background:#fff;color:#1d2326;resize:vertical}
+.go{min-height:48px;border:0;border-radius:12px;background:var(--acc);color:#fff;font-weight:700;padding:0 20px}
+.go:disabled{opacity:.6}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips button{min-height:36px;border:1px solid rgba(255,255,255,.35);background:transparent;color:inherit;border-radius:99px;padding:4px 12px;font-size:14px}
+.msg{font-size:14px;margin-top:8px;min-height:1.4em}
+</style>
+<section class="wrap">
+  <form class="cmd" id="cmd">
+    <h2><label for="cin">Arahan kepada CEO</label></h2>
+    <div class="row">
+      <textarea id="cin" rows="1" placeholder="Cth: Buat kempen promosi CCTV 4 kamera untuk Disember"></textarea>
+      <button class="go" id="send" type="submit">Hantar</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="msg" id="msg" role="status"></div>
+  </form>
+</section>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;margin:18px auto 40px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel h2{font-size:22px;margin:0 0 10px}
+.tasks{display:grid;gap:10px}
+.task{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.task summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 14px;cursor:pointer}
+.task summary::-webkit-details-marker{display:none}
+.task .ins{font-weight:700;overflow-wrap:anywhere}
+.task .meta{grid-column:1/-1;color:var(--mut);font-size:14px}
+.st{font-size:13px;font-weight:700;border-radius:99px;padding:2px 10px;white-space:nowrap;align-self:start;background:var(--line)}
+.st.done{background:#d5efe4;color:#1d6b4e}.st.error{background:#f8d9d5;color:#9a2a1f}.st.running,.st.planning{background:#fde3d9;color:#a8401f}
+.body{padding:0 14px 14px;display:grid;gap:10px}
+.reply{margin:0;color:var(--mut);font-style:italic}
+.stp{border-top:1px solid var(--line);padding-top:10px}
+.stp h3{margin:0 0 4px;font:700 15px Nunito,sans-serif;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.stp .tk{color:var(--mut);font-size:14px;margin:0 0 6px}
+.out{white-space:pre-wrap;font:inherit;font-size:15px;overflow-wrap:anywhere;background:var(--bg);border-radius:10px;padding:10px 12px;margin:0;font-size:15px;max-height:320px;overflow-y:auto}
+.err{color:var(--bad)}
+.cp{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;min-height:32px;padding:2px 10px;font-size:13px;margin-top:6px}
+.log{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;max-height:520px;overflow-y:auto}
+.log li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;padding:9px 14px;border-bottom:1px solid var(--line);font-size:15px}
+.log li:last-child{border:0}.log time{color:var(--mut);font-size:13px;white-space:nowrap;padding-top:2px}
+.empty{padding:18px;color:var(--mut)}
+</style>
+<section class="wrap grid">
+  <div class="panel">
+    <h2>Tugasan</h2>
+    <div class="tasks" id="tasks"><div class="empty">Belum ada tugasan. Hantar arahan pertama di atas.</div></div>
+  </div>
+  <div class="panel">
+    <h2>Log aktiviti</h2>
+    <ul class="log" id="log"><li class="empty">Belum ada aktiviti.</li></ul>
+  </div>
+</section>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const RM = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const short = (s, n = 60) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+
+// Token pilihan (bila server dibuka kepada WiFi). Disimpan dalam pelayar ini sahaja.
+let TOKEN = new URLSearchParams(location.search).get('token') || '';
+try { if (TOKEN) localStorage.setItem('officeToken', TOKEN); else TOKEN = localStorage.getItem('officeToken') || ''; } catch {}
+const api = (path, opt = {}) => fetch(path, { ...opt, headers: { 'content-type': 'application/json', ...(TOKEN ? { authorization: 'Bearer ' + TOKEN } : {}) } })
+  .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j; });
+
+// ---------- Pejabat ----------
+const LOOK = {
+  ceo: { c: '#e8603c', h: '#2b1d16', d: [170, 250] },
+  writer: { c: '#3a7bd5', h: '#5a3a22', d: [440, 260] },
+  editor: { c: '#8e5bd6', h: '#1d1d1d', d: [640, 260] },
+  marketer: { c: '#2f8f6b', h: '#7a4a1f', d: [440, 490] },
+  blaster: { c: '#d99a1e', h: '#3b2a1a', d: [640, 490] },
+};
+const NAME = { ceo: 'CEO', writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster', system: 'Sistem' };
+const P = {};
+const sc = $('scene');
+{
+  const pl = Array.from({ length: 12 }, (_, i) => `<line x1="0" y1="${70 + i * 48}" x2="1000" y2="${70 + i * 48}"/>`).join('');
+  const dk = Object.values(LOOK).map(({ d: [x, y] }) => `<rect class="dk" x="${x-62}" y="${y-74}" width="124" height="50" rx="6"/><rect class="dt" x="${x-62}" y="${y-80}" width="124" height="44" rx="6"/><rect class="mn" x="${x-20}" y="${y-110}" width="40" height="30" rx="3"/><rect class="sc" x="${x-16}" y="${y-106}" width="32" height="21" rx="2"/>`).join('');
+  const pt = [[60,590],[320,96],[960,590],[330,600]].map(([x,y]) => `<rect class="pt" x="${x-14}" y="${y-22}" width="28" height="24" rx="4"/><circle class="lf" cx="${x}" cy="${y-34}" r="20"/><circle class="lf" cx="${x-12}" cy="${y-26}" r="12"/><circle class="lf" cx="${x+12}" cy="${y-28}" r="13"/>`).join('');
+  sc.innerHTML = `<svg viewBox="0 0 1000 625" role="img" aria-label="Pelan lantai pejabat"><rect class="fl" width="1000" height="625"/><g class="pl">${pl}</g><rect class="wl" width="1000" height="70"/><g class="wn"><rect x="360" y="14" width="120" height="40" rx="4"/><rect x="520" y="14" width="120" height="40" rx="4"/><rect x="680" y="14" width="120" height="40" rx="4"/></g><rect class="gl" x="30" y="86" width="270" height="230" rx="6"/><rect class="fl" x="190" y="310" width="70" height="12"/><text class="lb" x="44" y="112">Bilik CEO</text><ellipse class="rg" cx="540" cy="335" rx="230" ry="170"/>${dk}<ellipse class="dk" cx="860" cy="470" rx="95" ry="52"/><ellipse class="dt" cx="860" cy="464" rx="88" ry="45"/><text class="lb" x="808" y="560">Bilik mesyuarat</text><rect class="dk" x="840" y="96" width="130" height="56" rx="6"/><rect class="mn" x="858" y="74" width="34" height="40" rx="4"/><circle cx="875" cy="92" r="6" fill="#e8603c"/><rect x="912" y="88" width="20" height="24" rx="3" fill="#fff"/><text class="lb" x="852" y="180">Sudut kopi</text>${pt}</svg>`;
+}
+for (const [id, L] of Object.entries(LOOK)) {
+  const el = document.createElement('div');
+  el.className = 'ag'; el.title = NAME[id];
+  el.innerHTML = `<div class="bar"><i></i></div><div class="bub"></div><svg viewBox="0 0 44 64"><ellipse cx="22" cy="62" rx="14" ry="3.5" fill="rgba(0,0,0,.22)"/><g class="fp"><rect class="lg l1" x="14" y="44" width="7" height="17" rx="3" fill="#2a3135"/><rect class="lg l2" x="23" y="44" width="7" height="17" rx="3" fill="#2a3135"/><rect x="10" y="26" width="24" height="22" rx="8" fill="${L.c}"/><rect class="arm" x="29" y="30" width="7" height="14" rx="3.5" fill="${L.c}" style="filter:brightness(.85)"/><circle cx="22" cy="16" r="11" fill="#f2c7a0"/><path d="M11 15a11 11 0 0 1 22 0c-3-4-8-5-12-3c-3 1-7 1-10 3z" fill="${L.h}"/><circle cx="26" cy="17" r="1.6" fill="#1d2326"/><circle cx="19" cy="17" r="1.6" fill="#1d2326"/>${id === 'ceo' ? '<path d="M20 28l2 9l2-9z" fill="#1d2326"/>' : ''}</g></svg><div class="pap"></div><span class="tag">${NAME[id]}</span>`;
+  sc.appendChild(el);
+  P[id] = { id, d: L.d, x: L.d[0], y: L.d[1] + 46, t: null, el, bub: el.querySelector('.bub'), chain: Promise.resolve(), status: 'idle' };
+  place(P[id]);
+}
+function place(p) { p.el.style.left = p.x / 10 + '%'; p.el.style.top = p.y / 6.25 + '%'; p.el.style.zIndex = Math.round(p.y); }
+let last = performance.now();
+(function tick(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  for (const p of Object.values(P)) if (p.t) {
+    const dx = p.t.x - p.x, dy = p.t.y - p.y, d = Math.hypot(dx, dy), sp = RM ? 1e4 : 160 * dt;
+    if (d <= sp) { p.x = p.t.x; p.y = p.t.y; const r = p.t.res; p.t = null; p.el.classList.remove('walk'); r(); } else { p.x += dx / d * sp; p.y += dy / d * sp; }
+    place(p);
+  }
+  requestAnimationFrame(tick);
+})(last);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function say(p, txt, ms = 3200) { p.bub.textContent = txt; p.bub.classList.add('on'); clearTimeout(p.bt); p.bt = setTimeout(() => p.bub.classList.remove('on'), ms); }
+function go(p, x, y) { return new Promise(res => { p.t = { x, y, res }; p.el.classList.add('walk'); p.el.classList.toggle('left', x < p.x); }); }
+const home = p => go(p, p.d[0], p.d[1] + 46);
+const near = (p, q) => go(p, q.d[0] + (p.d[0] <= q.d[0] ? -58 : 58), q.d[1] + 52);
+// Satu animasi pada satu masa bagi setiap watak, supaya event yang cepat tidak berlanggar.
+const act = (p, fn) => (p.chain = p.chain.then(fn).catch(() => {}));
+async function deliver(from, to, line) {
+  from.el.classList.add('carry');
+  await near(from, to); say(from, line); await wait(1300);
+  from.el.classList.remove('carry'); await home(from);
+}
+function setWork(id, on) { P[id].status = on ? 'working' : 'idle'; P[id].el.classList.toggle('work', on); counts(); }
+
+// ---------- Data ----------
+let tasks = [], done = 0;
+function counts() {
+  $('sWork').textContent = Object.values(P).filter(p => p.status === 'working').length;
+  $('sDone').textContent = done;
+}
+function hhmm(at) {
+  const d = at ? new Date(at.includes('T') ? at : at.replace(' ', 'T') + 'Z') : new Date();
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+function log(who, txt, at) {
+  const ul = $('log'); ul.querySelector('.empty')?.remove();
+  const li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span'), w = document.createElement('b');
+  t.textContent = hhmm(at); w.textContent = (NAME[who] || who) + ' '; if (LOOK[who]) w.style.color = LOOK[who].c;
+  s.append(w, document.createTextNode(txt)); li.append(t, s); ul.prepend(li);
+  while (ul.children.length > 80) ul.lastChild.remove();
+}
+function describe(e) {
+  if (e.type === 'task') {
+    if (e.status === 'queued') return ['ceo', `terima arahan: “${short(e.instruction, 80)}”`];
+    if (e.status === 'planning') return ['ceo', 'sedang merancang'];
+    if (e.status === 'running') return ['ceo', e.agents?.length ? 'agihkan kepada ' + e.agents.map(a => NAME[a] || a).join(' → ') : 'jawab terus tanpa pasukan'];
+    if (e.status === 'done') return ['ceo', `tugasan #${e.taskId} siap`];
+    if (e.status === 'error') return ['system', `tugasan #${e.taskId} gagal: ${short(e.error, 120)}`];
+  }
+  if (e.type === 'step') {
+    if (e.status === 'running') return [e.agent, `mula: ${short(e.task, 80)}`];
+    if (e.status === 'done') return [e.agent, 'siap langkah ' + e.seq];
+    if (e.status === 'error') return [e.agent, 'gagal: ' + short(e.error, 120)];
+  }
+  return null;
+}
+
+const STL = { queued: 'Menunggu', planning: 'CEO merancang', running: 'Sedang dibuat', done: 'Siap', error: 'Gagal' };
+function renderTasks() {
+  const box = $('tasks');
+  if (!tasks.length) { box.innerHTML = '<div class="empty">Belum ada tugasan. Hantar arahan pertama di atas.</div>'; return; }
+  const open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.id));
+  box.innerHTML = tasks.map((t, i) => `<details class="task" data-id="${t.id}" ${open.has(String(t.id)) || (i === 0 && t.status !== 'queued') ? 'open' : ''}>
+    <summary><span class="ins">#${t.id} ${esc(t.instruction)}</span><span class="st ${esc(t.status)}">${STL[t.status] || esc(t.status)}</span>
+    <span class="meta">${esc(hhmm(t.created_at))}${t.steps?.length ? ' · ' + t.steps.map(s => esc(NAME[s.agent] || s.agent)).join(' → ') : ''}</span></summary>
+    <div class="body">
+      ${t.reply ? `<p class="reply">CEO: ${esc(t.reply)}</p>` : ''}
+      ${t.error && !t.steps?.some(s => s.error) ? `<p class="err">${esc(t.error)}</p>` : ''}
+      ${(t.steps || []).map(s => `<div class="stp"><h3><span style="color:${LOOK[s.agent]?.c || 'inherit'}">${esc(NAME[s.agent] || s.agent)}</span><span class="st ${esc(s.status)}">${STL[s.status] || esc(s.status)}</span></h3>
+        <p class="tk">${esc(s.task)}</p>
+        ${s.output ? `<pre class="out">${esc(s.output)}</pre><button type="button" class="cp" data-copy="${t.id}:${s.seq}">Salin hasil</button>` : ''}
+        ${s.error ? `<p class="err">${esc(s.error)}</p>` : ''}</div>`).join('')}
+    </div></details>`).join('');
+}
+$('tasks').addEventListener('click', async e => {
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  const [tid, seq] = b.dataset.copy.split(':').map(Number);
+  const s = tasks.find(t => t.id === tid)?.steps.find(x => x.seq === seq);
+  try { await navigator.clipboard.writeText(s.output); b.textContent = 'Disalin'; } catch { b.textContent = 'Tak dapat salin'; }
+  setTimeout(() => (b.textContent = 'Salin hasil'), 1500);
+});
+let refreshT;
+function refreshTasks() { clearTimeout(refreshT); refreshT = setTimeout(() => api('/api/tasks').then(j => { tasks = j.tasks; renderTasks(); }).catch(() => {}), 150); }
+
+// ---------- Event langsung ----------
+function animate(e) {
+  const ceo = P.ceo;
+  if (e.type === 'agent' && P[e.agent]) setWork(e.agent, e.status === 'working');
+  if (e.type === 'task') {
+    if (e.status === 'queued') act(ceo, () => say(ceo, 'Arahan diterima!'));
+    if (e.status === 'planning') act(ceo, () => say(ceo, 'Saya rancang dulu…', 6000));
+    if (e.status === 'running') act(ceo, async () => {
+      if (e.reply) { say(ceo, short(e.reply, 90), 4000); await wait(1500); }
+      const first = e.agents?.[0] && P[e.agents[0]];
+      if (first) await deliver(ceo, first, 'Tolong ' + NAME[first.id] + '!');
+    });
+    if (e.status === 'error') act(ceo, () => say(ceo, 'Ada masalah, semak log.', 5000));
+    if (e.status === 'done' && P[e.last] && e.last !== 'ceo') {
+      const p = P[e.last];
+      act(p, async () => { await deliver(p, ceo, 'Laporan siap, boss.'); say(ceo, 'Bagus!'); });
+    }
+  }
+  if (e.type === 'step' && P[e.agent]) {
+    const p = P[e.agent];
+    if (e.status === 'running') {
+      const from = P[e.from];
+      if (from && from !== ceo) act(from, () => deliver(from, p, 'Ni hasil saya, ' + NAME[p.id] + '!'));
+      act(p, () => say(p, short(e.task, 70), 5000));
+    }
+    if (e.status === 'done') { done++; counts(); act(p, () => say(p, 'Siap ✓')); }
+    if (e.status === 'error') act(p, () => say(p, 'Gagal, semak log.', 5000));
+  }
+}
+function onEvent(e) {
+  const d = describe(e); if (d) log(d[0], d[1], e.at);
+  animate(e);
+  if (e.type === 'task' || e.type === 'step') refreshTasks();
+}
+
+let es;
+function connect() {
+  es?.close();
+  es = new EventSource('/api/stream' + (TOKEN ? '?token=' + encodeURIComponent(TOKEN) : ''));
+  es.onopen = () => { $('conn').textContent = 'Bersambung'; $('conn').classList.add('on'); load(); };
+  es.onerror = () => { $('conn').textContent = 'Terputus, cuba semula…'; $('conn').classList.remove('on'); };
+  es.onmessage = m => { try { onEvent(JSON.parse(m.data)); } catch {} };
+}
+async function load() {
+  try {
+    const [a, t, ev] = await Promise.all([api('/api/agents'), api('/api/tasks'), api('/api/events')]);
+    done = a.agents.reduce((n, x) => n + x.done, 0);
+    for (const x of a.agents) if (P[x.id]) setWork(x.id, x.status === 'working');
+    tasks = t.tasks; renderTasks();
+    $('log').innerHTML = ev.events.length ? '' : '<li class="empty">Belum ada aktiviti.</li>';
+    for (const e of ev.events.reverse()) { const d = describe(e); if (d) log(d[0], d[1], e.at); }
+    $('msg').textContent = '';
+  } catch (err) {
+    $('msg').textContent = /Token/.test(err.message) ? 'Token salah. Buka semula dengan ?token=… yang betul.' : 'Tak dapat baca data: ' + err.message;
+  }
+}
+
+// ---------- Arahan ----------
+const PRE = ['Buat kempen promosi CCTV 4 kamera untuk Disember', 'Tulis caption Facebook untuk pakej CCTV rumah', 'Sediakan skrip video pendek pemasangan CCTV', 'Draf balasan untuk pelanggan tanya harga pakej'];
+$('chips').innerHTML = PRE.map(p => `<button type="button">${esc(p)}</button>`).join('');
+$('chips').addEventListener('click', e => { if (e.target.tagName === 'BUTTON') { $('cin').value = e.target.textContent; $('cin').focus(); } });
+$('cin').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('cmd').requestSubmit(); } });
+$('cmd').addEventListener('submit', async e => {
+  e.preventDefault();
+  const text = $('cin').value.trim(); if (!text) return;
+  $('send').disabled = true; $('msg').textContent = 'Menghantar…';
+  try {
+    await api('/api/tasks', { method: 'POST', body: JSON.stringify({ instruction: text }) });
+    $('cin').value = ''; $('msg').textContent = 'Dihantar. CEO akan rancang dulu, ini mungkin ambil masa seminit dua.';
+  } catch (err) { $('msg').textContent = 'Gagal hantar: ' + err.message; }
+  $('send').disabled = false;
+});
+
+// Rehat kopi bila pejabat lapang.
+setInterval(() => {
+  const idle = Object.values(P).filter(p => p.status === 'idle' && p.id !== 'ceo' && !p.t);
+  if (!idle.length || Object.values(P).some(p => p.status === 'working') || Math.random() < .5) return;
+  const p = idle[Math.floor(Math.random() * idle.length)];
+  act(p, async () => { await go(p, 850 + Math.random() * 60, 200 + Math.random() * 30); say(p, 'Kopi dulu ☕'); await wait(3000); await home(p); });
+}, 9000);
+
+connect();
+}
+</script>
+</body>
+</html>

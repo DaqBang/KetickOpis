@@ -1,0 +1,48 @@
+// Senarai agent Ai Office. `id` mesti sama dengan id agent dalam OpenClaw
+// (`openclaw agents list`).
+export const AGENTS = [
+  { id: 'ceo', name: 'CEO', role: 'Terima arahan pemilik dan agihkan kepada pasukan', model: 'claude-opus-5-5' },
+  { id: 'writer', name: 'Writer', role: 'Copywriting: caption, iklan, skrip', model: 'claude-sonnet-5-5' },
+  { id: 'editor', name: 'Editor', role: 'Edit poster dan video (ffmpeg; Remotion dan HyperFrames bila PC siap)', model: 'claude-sonnet-5-5' },
+  { id: 'marketer', name: 'Marketer', role: 'Jadual dan auto-post ke media sosial', model: 'claude-sonnet-5-5' },
+  { id: 'blaster', name: 'Blaster', role: 'Balas mesej pelanggan melalui bot OpenClaw', model: 'claude-sonnet-5-5' },
+];
+
+export const WORKERS = AGENTS.filter(a => a.id !== 'ceo').map(a => a.id);
+
+export function ceoPrompt(instruction) {
+  const team = AGENTS.filter(a => a.id !== 'ceo').map(a => `- ${a.id}: ${a.role}`).join('\n');
+  return `Kau CEO Ai Office untuk syarikat pemilik. Pemilik beri arahan ini:
+
+"""
+${instruction}
+"""
+
+Pasukan kau:
+${team}
+
+Pecahkan arahan kepada langkah ikut urutan. Setiap langkah untuk SATU agent dari senarai di atas.
+Hasil setiap langkah akan dihantar kepada langkah seterusnya.
+Balas HANYA dengan JSON, tanpa teks lain, ikut bentuk ini:
+{"reply":"jawapan ringkas kepada pemilik dalam Bahasa Malaysia","steps":[{"agent":"writer","task":"arahan jelas untuk agent itu"}]}
+Kalau arahan tidak perlukan pasukan, beri "steps": [].`;
+}
+
+export function workerPrompt(step, instruction, previous) {
+  let p = `Arahan asal pemilik: "${instruction}"\n\nTugasan kau: ${step.task}`;
+  if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
+  p += '\n\nBalas dengan hasil kerja kau sahaja, dalam Bahasa Malaysia kecuali diminta lain.';
+  return p;
+}
+
+// Kata kunci untuk pelan sandaran bila jawapan CEO tidak boleh dibaca sebagai JSON.
+export function fallbackPlan(instruction) {
+  const t = instruction.toLowerCase();
+  if (/kempen|campaign|launch/.test(t)) return ['writer', 'editor', 'marketer'];
+  const r = [];
+  if (/tulis|caption|copy|skrip|ayat|artikel/.test(t)) r.push('writer');
+  if (/poster|video|edit|gambar|reka|design|banner/.test(t)) r.push('editor');
+  if (/\bpost(ing)?\b|tiktok|facebook|instagram|iklan|jadual|upload|grup/.test(t)) r.push('marketer');
+  if (/balas|pelanggan|customer|mesej|whatsapp|reply/.test(t)) r.push('blaster');
+  return r.length ? r : ['writer'];
+}

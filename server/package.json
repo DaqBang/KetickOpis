@@ -1,0 +1,14 @@
+{
+  "name": "ketickopis-server",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Backend Ai Office: simpan tugasan dan hantar kerja kepada agent OpenClaw",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test test/*.test.js"
+  }
+}

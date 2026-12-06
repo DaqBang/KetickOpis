@@ -1,1 +1,95 @@
 # KetickOpis
+
+Ai Office: lima agent AI dalam satu pejabat. Pemilik beri arahan kepada CEO, CEO rancang dan agihkan kerja kepada pasukan, dan semua kerja nampak berlaku secara langsung dalam pejabat beranimasi.
+
+| Agent | Model | Kerja |
+|---|---|---|
+| `ceo` | Opus 5.5 | Terima arahan, pecahkan kepada langkah, agihkan |
+| `writer` | Sonnet 5.5 | Copywriting: caption, iklan, skrip |
+| `editor` | Sonnet 5.5 | Poster dan video (ffmpeg; Remotion dan HyperFrames bila PC siap) |
+| `marketer` | Sonnet 5.5 | Jadual dan auto-post |
+| `blaster` | Sonnet 5.5 | Balas mesej pelanggan melalui bot OpenClaw |
+
+Kod ini tidak memanggil API rasmi dan tidak menyimpan API key. Semua kerja agent dihantar melalui CLI OpenClaw (`openclaw agent`), dan OpenClaw yang mengurus log masuk.
+
+## Struktur
+
+```
+web/      PWA pejabat (HTML sahaja, tiada build)
+server/   Node.js: API tugasan, SQLite, event langsung (SSE)
+  data/   office.db (dicipta automatik, tidak masuk git)
+```
+
+Aliran satu tugasan:
+
+1. `POST /api/tasks` simpan arahan.
+2. CEO dipanggil dan membalas pelan dalam bentuk JSON: `{"reply": "...", "steps": [{"agent": "writer", "task": "..."}]}`. Kalau CEO tidak membalas JSON, server guna kata kunci untuk memilih agent.
+3. Setiap langkah dijalankan ikut urutan, dan hasil satu langkah dihantar kepada langkah seterusnya.
+4. Setiap perubahan dihantar ke `/api/stream`, dan pejabat menggerakkan watak ikut event tersebut.
+
+## Keperluan
+
+- Node.js 22.13 atau lebih baharu. Node 24 disyorkan, dan ia sudah ada dalam app OpenClaw Android.
+- OpenClaw dengan lima agent di atas, dan setiap agent sudah ada auth (`openclaw models auth --agent <id> paste-token --provider anthropic`).
+- Gateway OpenClaw sedang berjalan (`openclaw gateway`).
+
+Semak dulu:
+
+```sh
+openclaw agents list
+openclaw agent --agent writer --message "hai"
+```
+
+## Jalankan di Mi Pad 7 (app OpenClaw Android)
+
+Buka sesi terminal baru. Biarkan sesi `openclaw gateway` terus berjalan.
+
+```sh
+cd ~
+curl -L https://github.com/DaqBang/KetickOpis/archive/refs/heads/main.tar.gz | tar xz
+cd KetickOpis-main/server
+node index.js
+```
+
+Kemudian buka `http://127.0.0.1:3000` dalam pelayar tablet.
+
+Untuk kemas kini kod, jalankan semula arahan `curl` di atas. Pangkalan data dalam `server/data/` akan dikekalkan selagi folder itu tidak dipadam.
+
+Kalau `git` ada, cara ini lebih mudah: `git clone https://github.com/DaqBang/KetickOpis` sekali sahaja, dan selepas itu `git pull`.
+
+### Buka dari telefon dalam WiFi yang sama
+
+Secara default, server hanya mendengar pada `127.0.0.1`, jadi hanya tablet itu sendiri yang boleh buka. Untuk buka dari telefon, set token supaya orang lain dalam WiFi tidak boleh memberi arahan kepada agent anda:
+
+```sh
+HOST=0.0.0.0 OFFICE_TOKEN='tukar-kepada-kata-laluan-panjang' node index.js
+```
+
+Buka `http://<IP-tablet>:3000/?token=<token>` sekali di telefon. Selepas itu token diingat oleh pelayar telefon. IP tablet boleh dilihat di Tetapan WiFi.
+
+### Pembolehubah
+
+| Nama | Default | Guna |
+|---|---|---|
+| `PORT` | `3000` | Port server |
+| `HOST` | `127.0.0.1` | `0.0.0.0` untuk WiFi (perlukan `OFFICE_TOKEN`) |
+| `OFFICE_TOKEN` | kosong | Token untuk API dan web |
+| `OPENCLAW_BIN` | `openclaw` | Laluan CLI OpenClaw |
+| `OPENCLAW_TIMEOUT` | `600` | Had masa satu giliran agent, dalam saat |
+| `DB_FILE` | `server/data/office.db` | Lokasi SQLite |
+
+## Ujian
+
+```sh
+cd server
+npm test
+```
+
+Ujian menggunakan agent palsu, jadi ia tidak memanggil OpenClaw.
+
+## Fasa
+
+1. Dashboard dan 5 agent (siap, artifact "Pusat Agent")
+2. Tugasan: server, SQLite, pejabat ikut event sebenar (fasa ini)
+3. Butiran agent dan cara agent bekerja
+4. Channel OpenClaw: bot Blaster untuk WhatsApp dan Telegram
