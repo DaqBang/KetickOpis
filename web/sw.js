@@ -1,6 +1,6 @@
 // Service worker Ai Office: simpan rangka PWA supaya ikon tetap terbuka walaupun server belum hidup.
 // Data (/api/) tidak pernah disimpan: ia sentiasa diambil terus dari server.
-const CACHE = 'ai-office-v5';
+const CACHE = 'ai-office-v6';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon.svg'];
 
 self.addEventListener('install', e => {

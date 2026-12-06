@@ -529,6 +529,7 @@ function drawFields(company = {}) {
 async function openSettings() {
   const m = $('setMsg');
   m.textContent = 'Memuatkan…'; m.classList.remove('bad');
+  $('setSave').disabled = true;
   drawFields(); setCount();
   $('setDlg').showModal();
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
@@ -540,7 +541,7 @@ async function openSettings() {
     const rv = j.settings.review || j.defaults.review;
     $('revOn').checked = rv.enabled; $('revRounds').value = String(rv.maxRounds); $('revPrompt').value = rv.prompt; revState();
     setCount(); setDirty = false;
-    m.textContent = '';
+    m.textContent = ''; $('setSave').disabled = false;
   } catch (err) {
     m.classList.add('bad');
     m.textContent = err.name === 'AbortError' ? 'Server tidak menjawab. Semak: bash office.sh status'
@@ -582,6 +583,12 @@ $('setForm').addEventListener('submit', async e => {
     $('setMsg').textContent = 'Disimpan. Terpakai mulai tugasan seterusnya.';
   } catch (err) { $('setMsg').textContent = 'Gagal simpan: ' + err.message; $('setMsg').classList.add('bad'); }
   $('setSave').disabled = false;
+});
+// Pelayar hanya benarkan 6 sambungan serentak ke satu alamat. Setiap tab Ai Office pegang satu sambungan
+// langsung (SSE); tab yang tersorok lepaskan sambungannya supaya permintaan lain tidak tersekat.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { es?.close(); es = null; }
+  else if (!es) connect();
 });
 
 // Rehat kopi bila pejabat lapang.
