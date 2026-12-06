@@ -163,3 +163,22 @@ test('hidupkan tanpa nombor pemilik ditolak', () => {
   const store = makeStore(openDb(':memory:'));
   assert.throws(() => saveWaSettings(store, { enabled: true, owner: '' }), /Isi nombor/);
 });
+
+test('sambungan tutup semasa memasang: kod baharu diminta pada sambungan baharu', async () => {
+  const store = makeStore(openDb(':memory:'));
+  saveWaSettings(store, { enabled: true, owner: '60123456789' });
+  const office = createOffice({ store, runAgent: async () => ({ text: '' }) });
+  const { lib, sockets } = fakeLib({ registered: false });
+  const wa = createWhatsApp({ office, store, authDir: mkdtempSync(join(tmpdir(), 'wa-')), loadLib: async () => lib, log: quiet });
+  await wa.pair('01111111111');
+  sockets[0].ev.emit('connection.update', { qr: 'q' }); await tick();
+  assert.equal(wa.status().code, 'ABCD-1234');
+  sockets[0].ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: 408 } } } });
+  assert.equal(wa.status().code, null);
+  await new Promise(r => setTimeout(r, 1100));
+  assert.equal(sockets.length, 2);
+  sockets[1].ev.emit('connection.update', { qr: 'q2' }); await tick();
+  assert.equal(sockets[1].paired, '601111111111');
+  assert.equal(wa.status().code, 'ABCD-1234');
+  await wa.stop();
+});
