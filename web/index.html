@@ -45,6 +45,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
   </div>
   <div class="stat" aria-live="polite">
     <span class="pill conn" id="conn">Menyambung…</span><button class="inst" id="inst" type="button">Pasang di skrin utama</button>
+    <button class="pill setb" id="setOpen" type="button" aria-haspopup="dialog">⚙ Tetapan CEO</button>
     <span class="pill"><b id="sWork">0</b> bekerja</span>
     <span class="pill"><b id="sDone">0</b> langkah siap</span>
   </div>
@@ -158,6 +159,60 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
     <ul class="log" id="log"><li class="empty">Belum ada aktiviti.</li></ul>
   </div>
 </section>
+
+
+<style>
+.setb{cursor:pointer;color:var(--ink);min-height:34px}
+.setd{width:min(720px,100vw - 20px);max-height:calc(100dvh - 20px);padding:0;border:0;border-radius:18px;background:var(--card);color:var(--ink);box-shadow:0 20px 60px -20px rgba(0,0,0,.6)}
+.setd::backdrop{background:rgba(10,20,24,.55)}
+.setd form{display:flex;flex-direction:column;max-height:calc(100dvh - 20px)}
+.seth{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line)}
+.seth h2{font-size:24px}
+.x{border:0;background:transparent;color:var(--ink);font-size:26px;line-height:1;min-width:44px;min-height:44px;border-radius:10px}
+.setb2{overflow-y:auto;padding:14px 18px;display:grid;gap:14px}
+.setb2 fieldset{border:1px solid var(--line);border-radius:14px;padding:10px 14px 14px;margin:0;display:grid;gap:10px}
+.setb2 legend{font:600 18px Fredoka,Nunito,sans-serif;padding:0 6px}
+#setFields{display:grid;gap:12px}
+.fld{display:grid;gap:4px}
+.fld label{font-weight:700;font-size:14px}
+.fld input,.fld textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);color:var(--ink);font-size:16px}
+.fld textarea{resize:vertical;min-height:64px}
+.fld textarea.big{min-height:220px;font-size:15px;line-height:1.45}
+.hint{color:var(--mut);font-size:13px;margin:0}
+.cnt{color:var(--mut);font-size:12px;justify-self:end}
+.cnt.over{color:var(--bad);font-weight:700}
+.setf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line)}
+.setf .smsg{flex:1 1 200px;font-size:14px;color:var(--mut)}
+.setf .smsg.bad{color:var(--bad)}
+.btn2{min-height:44px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:12px;padding:0 14px;font-weight:700}
+</style>
+<dialog class="setd" id="setDlg" aria-labelledby="setTitle">
+  <form id="setForm" method="dialog">
+    <div class="seth"><h2 id="setTitle">Tetapan CEO</h2><button class="x" type="button" id="setClose" aria-label="Tutup">×</button></div>
+    <div class="setb2">
+      <fieldset>
+        <legend>Profil syarikat</legend>
+        <p class="hint">CEO dan semua agent baca profil ini setiap kali buat kerja. Ruangan kosong tidak dihantar.</p>
+        <div id="setFields"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Prompt CEO</legend>
+        <p class="hint">Cara CEO berfikir dan agihkan kerja. Format jawapan JSON ditambah sendiri oleh sistem, jadi pelan tetap boleh dibaca walaupun prompt ini ditukar.</p>
+        <div class="fld">
+          <label for="setPrompt">Prompt</label>
+          <textarea id="setPrompt" class="big" spellcheck="false"></textarea>
+          <span class="cnt" id="setCnt"></span>
+        </div>
+        <div><button class="btn2" type="button" id="setReset">Guna prompt asal</button></div>
+      </fieldset>
+    </div>
+    <div class="setf">
+      <span class="smsg" id="setMsg" role="status"></span>
+      <button class="btn2" type="button" id="setCancel">Batal</button>
+      <button class="go" type="submit" id="setSave">Simpan</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 {
@@ -412,6 +467,68 @@ $('cmd').addEventListener('submit', async e => {
     $('cin').value = ''; $('msg').textContent = 'Dihantar. CEO akan rancang dulu, ini mungkin ambil masa seminit dua.';
   } catch (err) { $('msg').textContent = 'Gagal hantar: ' + err.message; }
   $('send').disabled = false;
+});
+
+// ---------- Tetapan CEO ----------
+const HINT = {
+  nama: 'Cth: DB Smarthome & Security',
+  perniagaan: 'Cth: Pemasangan dan jualan CCTV Tiandy untuk rumah dan kedai',
+  produk: 'Cth:\nPakej 2 kamera: RM…\nPakej 4 kamera: RM…\nTermasuk pasang, wayar 20m, waranti 1 tahun',
+  kawasan: 'Cth: Seluruh Johor Bahru dan Kulai',
+  hubungi: 'Cth: WhatsApp 01x-xxx xxxx',
+  sasaran: 'Cth: Pemilik rumah teres, kedai runcit, kilang kecil',
+  gaya: 'Cth: Santai, Bahasa Malaysia mudah, mesra, tidak terlalu formal',
+  nota: 'Cth: Promosi semasa, perkara yang tidak boleh dijanji, dsb.',
+};
+const LONG = new Set(['perniagaan', 'produk', 'sasaran', 'gaya', 'nota']);
+let setDef = null, setMax = 6000, setDirty = false;
+function setCount() {
+  const n = $('setPrompt').value.length;
+  $('setCnt').textContent = n + ' / ' + setMax;
+  $('setCnt').classList.toggle('over', n > setMax);
+}
+async function openSettings() {
+  $('setMsg').textContent = 'Memuatkan…'; $('setMsg').classList.remove('bad');
+  $('setDlg').showModal();
+  try {
+    const j = await api('/api/settings');
+    setDef = j.defaults; setMax = j.promptMax;
+    $('setFields').innerHTML = j.fields.map(f => `<div class="fld"><label for="sf-${f.key}">${esc(f.label)}</label>${
+      LONG.has(f.key)
+        ? `<textarea id="sf-${f.key}" data-k="${f.key}" maxlength="${f.max}" rows="${f.key === 'produk' ? 5 : 3}" placeholder="${esc(HINT[f.key] || '')}">${esc(j.settings.company[f.key])}</textarea>`
+        : `<input id="sf-${f.key}" data-k="${f.key}" maxlength="${f.max}" placeholder="${esc(HINT[f.key] || '')}" value="${esc(j.settings.company[f.key])}">`
+    }</div>`).join('');
+    $('setPrompt').value = j.settings.ceoPrompt;
+    setCount(); setDirty = false;
+    $('setMsg').textContent = '';
+  } catch (err) { $('setMsg').textContent = 'Tak dapat baca tetapan: ' + err.message; $('setMsg').classList.add('bad'); }
+}
+function closeSettings() {
+  if (setDirty && !confirm('Perubahan belum disimpan. Tutup juga?')) return;
+  $('setDlg').close();
+}
+$('setOpen').addEventListener('click', openSettings);
+$('setClose').addEventListener('click', closeSettings);
+$('setCancel').addEventListener('click', closeSettings);
+$('setDlg').addEventListener('cancel', e => { if (setDirty) { e.preventDefault(); closeSettings(); } });
+$('setForm').addEventListener('input', e => { setDirty = true; if (e.target.id === 'setPrompt') setCount(); });
+$('setReset').addEventListener('click', () => {
+  if (!setDef) return;
+  if ($('setPrompt').value !== setDef.ceoPrompt && !confirm('Ganti prompt sekarang dengan prompt asal?')) return;
+  $('setPrompt').value = setDef.ceoPrompt; setDirty = true; setCount();
+  $('setMsg').textContent = 'Prompt asal diisi. Tekan Simpan untuk guna.'; $('setMsg').classList.remove('bad');
+});
+$('setForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const company = {};
+  for (const el of $('setFields').querySelectorAll('[data-k]')) company[el.dataset.k] = el.value;
+  $('setSave').disabled = true; $('setMsg').textContent = 'Menyimpan…'; $('setMsg').classList.remove('bad');
+  try {
+    await api('/api/settings', { method: 'PUT', body: JSON.stringify({ company, ceoPrompt: $('setPrompt').value }) });
+    setDirty = false;
+    $('setMsg').textContent = 'Disimpan. Terpakai mulai tugasan seterusnya.';
+  } catch (err) { $('setMsg').textContent = 'Gagal simpan: ' + err.message; $('setMsg').classList.add('bad'); }
+  $('setSave').disabled = false;
 });
 
 // Rehat kopi bila pejabat lapang.

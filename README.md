@@ -107,6 +107,19 @@ Buka `http://<IP-tablet>:3000/?token=<token>` sekali di telefon. Selepas itu tok
 | `DB_FILE` | `server/data/office.db` | Lokasi SQLite |
 | `SAVE_DIR` | `/sdcard/Download/AiOffice` | Destinasi butang Simpan ke tablet |
 
+## Tetapan CEO
+
+Tekan butang **⚙ Tetapan CEO** di bahagian atas PWA. Ada dua bahagian:
+
+- **Profil syarikat**: nama, perniagaan, produk dan harga, kawasan, cara hubungi, pelanggan sasaran, gaya bahasa dan nota lain. CEO dan semua agent baca profil ini dalam setiap tugasan. Ruangan kosong tidak dihantar kepada agent.
+- **Prompt CEO**: cara CEO berfikir dan agihkan kerja. Boleh diedit bila-bila masa. Butang **Guna prompt asal** isi semula prompt default.
+
+Format jawapan JSON CEO tidak termasuk dalam prompt yang boleh diedit. Server tambah format itu sendiri, jadi pelan CEO tetap boleh dibaca walaupun prompt ditukar.
+
+Tetapan disimpan dalam `server/data/office.db`, jadi `office.sh update` tidak memadamnya. Perubahan terpakai mulai tugasan seterusnya. Tugasan yang sedang berjalan guna tetapan lama.
+
+API: `GET /api/settings` dan `PUT /api/settings`.
+
 ## Fail yang dihasilkan agent
 
 Fail yang agent hasilkan (poster, video, audio, PDF) disimpan dalam folder workspace agent itu, contohnya `~/.openclaw/workspace-editor/`. Folder ni berada dalam storan peribadi app OpenClaw, jadi File Manager Android tidak boleh membukanya.

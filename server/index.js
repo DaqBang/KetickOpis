@@ -8,6 +8,7 @@ import { openDb, makeStore } from './db.js';
 import { createOffice } from './office.js';
 import { runAgent } from './openclaw.js';
 import { extractFiles, resolveAllowed, saveToShared } from './files.js';
+import { loadSettings, saveSettings, DEFAULTS, COMPANY_FIELDS, PROMPT_MAX } from './settings.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB = join(HERE, '..', 'web');
@@ -36,9 +37,9 @@ function json(res, code, body) {
   res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(JSON.stringify(body));
 }
-async function body(req) {
+async function body(req, max = 20000) {
   let s = '';
-  for await (const c of req) { s += c; if (s.length > 20000) throw new Error('Badan permintaan terlalu besar'); }
+  for await (const c of req) { s += c; if (s.length > max) throw new Error('Badan permintaan terlalu besar'); }
   return s ? JSON.parse(s) : {};
 }
 
@@ -54,6 +55,12 @@ const server = createServer(async (req, res) => {
         const { path } = await body(req);
         try { return json(res, 200, saveToShared(path)); }
         catch (e) { return json(res, e.code === 404 || e.code === 403 ? e.code : 500, { error: e.message }); }
+      }
+      if (req.method === 'GET' && url.pathname === '/api/settings') {
+        return json(res, 200, { settings: loadSettings(store), defaults: DEFAULTS, fields: COMPANY_FIELDS, promptMax: PROMPT_MAX });
+      }
+      if (req.method === 'PUT' && url.pathname === '/api/settings') {
+        return json(res, 200, { settings: saveSettings(store, await body(req, 80000)) });
       }
       if (req.method === 'GET' && url.pathname === '/api/events') return json(res, 200, { events: store.events(60) });
       if (req.method === 'POST' && url.pathname === '/api/tasks') {
