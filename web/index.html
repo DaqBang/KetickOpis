@@ -46,6 +46,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
   <div class="stat" aria-live="polite">
     <span class="pill conn" id="conn">Menyambung…</span><button class="inst" id="inst" type="button">Pasang di skrin utama</button>
     <button class="pill setb" id="setOpen" type="button" aria-haspopup="dialog">⚙ Tetapan CEO</button>
+    <button class="pill setb wab" id="waOpen" type="button" aria-haspopup="dialog"><i id="waDot"></i>WhatsApp</button>
     <span class="pill"><b id="sWork">0</b> bekerja</span>
     <span class="pill"><b id="sDone">0</b> langkah siap</span>
   </div>
@@ -232,6 +233,59 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
       <button class="btn2" type="button" id="setCancel">Batal</button>
       <button class="go" type="submit" id="setSave">Simpan</button>
     </div>
+  </form>
+</dialog>
+
+<style>
+.wab i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mut);margin-right:6px}
+.wab i.ok{background:var(--ok)}.wab i.warn{background:#d99a1e}.wab i.bad{background:var(--bad)}
+.wast{display:flex;gap:10px;align-items:center;font-weight:700;padding:10px 12px;border-radius:12px;background:var(--bg)}
+.wast i{width:12px;height:12px;border-radius:50%;background:var(--mut);flex:none}
+.wast i.ok{background:var(--ok)}.wast i.warn{background:#d99a1e}.wast i.bad{background:var(--bad)}
+.wast small{display:block;font-weight:400;color:var(--mut)}
+.code{font:600 clamp(30px,6vw,44px)/1.1 Fredoka,monospace;letter-spacing:.12em;text-align:center;padding:14px;border-radius:14px;background:var(--bg);border:2px dashed var(--acc);user-select:all}
+.steps{margin:0;padding-left:22px;display:grid;gap:4px}
+.row2{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.row2 .fld{flex:1 1 220px}
+.hide{display:none!important}
+</style>
+<dialog class="setd" id="waDlg" aria-labelledby="waTitle">
+  <form id="waForm" method="dialog">
+    <div class="seth"><h2 id="waTitle">WhatsApp CEO</h2><button class="x" type="button" id="waClose" aria-label="Tutup">×</button></div>
+    <div class="setb2">
+      <div class="wast" role="status"><i id="waSDot"></i><span id="waSTxt">Memuatkan…</span></div>
+      <fieldset>
+        <legend>Tetapan</legend>
+        <p class="hint">Hantar arahan kepada CEO melalui WhatsApp. Bila tugasan siap, Laporan CEO dan fail dihantar balik. Hanya mesej dari nombor kau dilayan.</p>
+        <label class="chk"><input type="checkbox" id="waOn"> Hidupkan WhatsApp CEO</label>
+        <div class="fld">
+          <label for="waOwner">Nombor WhatsApp kau (pemilik)</label>
+          <input id="waOwner" inputmode="tel" placeholder="Cth: 0123456789">
+        </div>
+        <div><button class="go" type="button" id="waSave">Simpan</button></div>
+      </fieldset>
+      <fieldset id="waPairBox" class="hide">
+        <legend>Sambung nombor bot</legend>
+        <div class="row2">
+          <div class="fld"><label for="waBot">Nombor WhatsApp bot</label><input id="waBot" inputmode="tel" placeholder="Nombor kedua, bukan nombor kau"></div>
+          <button class="btn2" type="button" id="waPair">Dapatkan kod</button>
+        </div>
+        <div id="waCodeBox" class="hide">
+          <div class="code" id="waCode"></div>
+          <ol class="steps">
+            <li>Buka WhatsApp di telefon yang login nombor bot.</li>
+            <li>Tekan ⋮ → <b>Linked devices</b> → <b>Link a device</b>.</li>
+            <li>Tekan <b>Link with phone number instead</b>.</li>
+            <li>Masukkan kod di atas.</li>
+          </ol>
+        </div>
+      </fieldset>
+      <fieldset id="waOutBox" class="hide">
+        <legend>Sambungan</legend>
+        <p class="hint">Hantar mesej <b>menu</b> kepada bot untuk lihat cara guna. Telefon bot perlu buka WhatsApp sekurang-kurangnya sekali setiap 14 hari.</p>
+        <div><button class="btn2" type="button" id="waLogout">Putuskan sambungan</button></div>
+      </fieldset>
+    </div>
+    <div class="setf"><span class="smsg" id="waMsg" role="status"></span><button class="btn2" type="button" id="waDone">Tutup</button></div>
   </form>
 </dialog>
 
@@ -448,6 +502,7 @@ function animate(e) {
   }
 }
 function onEvent(e) {
+  if (e.type === 'whatsapp') { waShow(e); return; }
   const d = describe(e); if (d) log(d[0], d[1], e.at);
   animate(e);
   if (e.type === 'task' || e.type === 'step') refreshTasks();
@@ -583,6 +638,35 @@ $('setForm').addEventListener('submit', async e => {
   } catch (err) { $('setMsg').textContent = 'Gagal simpan: ' + err.message; $('setMsg').classList.add('bad'); }
   $('setSave').disabled = false;
 });
+
+// ---------- WhatsApp ----------
+const WAS = {
+  off: ['', 'Dimatikan'], missing: ['bad', 'Pakej WhatsApp belum dipasang'], unpaired: ['warn', 'Belum disambung. Masukkan nombor bot untuk dapatkan kod.'],
+  connecting: ['warn', 'Menyambung…'], pairing: ['warn', 'Menunggu kod dimasukkan di telefon bot'], connected: ['ok', 'Bersambung'], error: ['bad', 'Ralat'],
+};
+function waShow(w) {
+  const [cls, txt] = WAS[w.status] || ['', w.status];
+  $('waDot').className = cls; $('waSDot').className = cls;
+  $('waSTxt').innerHTML = esc(w.status === 'connected' && w.me ? `Bersambung sebagai +${w.me}` : txt) + (w.error ? `<small>${esc(w.error)}</small>` : '');
+  $('waPairBox').classList.toggle('hide', !w.enabled || !['unpaired', 'pairing', 'connecting', 'error'].includes(w.status) || (w.status === 'connecting' && !w.code));
+  $('waCodeBox').classList.toggle('hide', !w.code);
+  $('waCode').textContent = w.code || '';
+  $('waOutBox').classList.toggle('hide', w.status !== 'connected');
+}
+async function waAct(fn, busyMsg) {
+  $('waMsg').textContent = busyMsg; $('waMsg').classList.remove('bad');
+  try { waShow(await fn()); $('waMsg').textContent = ''; }
+  catch (err) { $('waMsg').textContent = err.message; $('waMsg').classList.add('bad'); }
+}
+$('waOpen').addEventListener('click', async () => {
+  $('waDlg').showModal();
+  await waAct(async () => { const w = await api('/api/whatsapp'); $('waOn').checked = w.enabled; $('waOwner').value = w.owner ? '+' + w.owner : ''; return w; }, 'Memuatkan…');
+});
+for (const b of ['waClose', 'waDone']) $(b).addEventListener('click', () => $('waDlg').close());
+$('waSave').addEventListener('click', () => waAct(() => api('/api/whatsapp', { method: 'PUT', body: JSON.stringify({ enabled: $('waOn').checked, owner: $('waOwner').value }) }), 'Menyimpan…'));
+$('waPair').addEventListener('click', () => waAct(() => api('/api/whatsapp/pair', { method: 'POST', body: JSON.stringify({ number: $('waBot').value }) }), 'Meminta kod, tunggu sebentar…'));
+$('waLogout').addEventListener('click', () => { if (confirm('Putuskan WhatsApp bot dari Ai Office?')) waAct(() => api('/api/whatsapp/logout', { method: 'POST' }), 'Memutuskan…'); });
+api('/api/whatsapp').then(waShow).catch(() => {});
 
 // Rehat kopi bila pejabat lapang.
 setInterval(() => {

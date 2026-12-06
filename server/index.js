@@ -9,6 +9,7 @@ import { createOffice } from './office.js';
 import { runAgent } from './openclaw.js';
 import { extractFiles, resolveAllowed, saveToShared } from './files.js';
 import { loadSettings, saveSettings, DEFAULTS, COMPANY_FIELDS, PROMPT_MAX } from './settings.js';
+import { createWhatsApp, saveWaSettings } from './whatsapp.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB = join(HERE, '..', 'web');
@@ -22,8 +23,12 @@ if (HOST !== '127.0.0.1' && HOST !== 'localhost' && !TOKEN) {
   process.exit(1);
 }
 
-const store = makeStore(openDb(process.env.DB_FILE || join(HERE, 'data', 'office.db')));
+const DB_FILE = process.env.DB_FILE || join(HERE, 'data', 'office.db');
+const store = makeStore(openDb(DB_FILE));
 const office = createOffice({ store, runAgent });
+// Sesi WhatsApp disimpan sebelah pangkalan data (server/data/), jadi `office.sh update` tidak memadamnya.
+const wa = createWhatsApp({ office, store, authDir: join(dirname(DB_FILE), 'whatsapp-auth') });
+wa.start();
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
@@ -62,6 +67,17 @@ const server = createServer(async (req, res) => {
       if (req.method === 'PUT' && url.pathname === '/api/settings') {
         return json(res, 200, { settings: saveSettings(store, await body(req, 80000)) });
       }
+      if (req.method === 'GET' && url.pathname === '/api/whatsapp') return json(res, 200, wa.status());
+      if (req.method === 'PUT' && url.pathname === '/api/whatsapp') {
+        const cfg = saveWaSettings(store, await body(req));
+        if (cfg.enabled) await wa.start(); else await wa.stop();
+        return json(res, 200, wa.status());
+      }
+      if (req.method === 'POST' && url.pathname === '/api/whatsapp/pair') {
+        const { number } = await body(req);
+        return json(res, 200, await wa.pair(number));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/whatsapp/logout') { await wa.logout(); return json(res, 200, wa.status()); }
       if (req.method === 'GET' && url.pathname === '/api/events') return json(res, 200, { events: store.events(60) });
       if (req.method === 'POST' && url.pathname === '/api/tasks') {
         const { instruction } = await body(req);

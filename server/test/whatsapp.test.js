@@ -1,0 +1,165 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { openDb, makeStore } from '../db.js';
+import { createOffice } from '../office.js';
+import { createWhatsApp, normalizePhone, senderPhones, saveWaSettings } from '../whatsapp.js';
+
+// Baileys palsu: rekod mesej yang dihantar, dan benarkan ujian picu event.
+function fakeLib({ registered = true } = {}) {
+  const sockets = [];
+  const lib = {
+    DisconnectReason: { loggedOut: 401 },
+    browser: ['x', 'y', 'z'],
+    useMultiFileAuthState: async () => ({ state: { creds: { registered } }, saveCreds: () => {} }),
+    makeWASocket: () => {
+      const ev = new EventEmitter();
+      const s = { ev, sent: [], user: { id: '60111111111:5@s.whatsapp.net' },
+        sendMessage: async (jid, c) => { s.sent.push({ jid, c }); },
+        requestPairingCode: async n => { s.paired = n; return 'ABCD1234'; },
+        end: () => {}, logout: async () => {} };
+      sockets.push(s);
+      return s;
+    },
+  };
+  return { lib, sockets };
+}
+
+const quiet = { error: () => {} };
+const tick = () => new Promise(r => setTimeout(r, 20));
+
+async function setup({ ceo = '{"reply":"ok","steps":[{"agent":"writer","task":"Tulis"}]}', review = '{"summary":"Siap boss","redo":[]}', worker = 'Caption siap' } = {}) {
+  const ceoReplies = [ceo, review];
+  const runAgent = async agent => ({ text: agent === 'ceo' ? ceoReplies.shift() : worker });
+  const store = makeStore(openDb(':memory:'));
+  const office = createOffice({ store, runAgent });
+  saveWaSettings(store, { enabled: true, owner: '0123456789' });
+  const { lib, sockets } = fakeLib();
+  const wa = createWhatsApp({ office, store, authDir: mkdtempSync(join(tmpdir(), 'wa-')), loadLib: async () => lib, log: quiet });
+  await wa.start();
+  sockets[0].ev.emit('connection.update', { connection: 'open' });
+  return { store, office, wa, sock: sockets[0], sockets };
+}
+const msgFrom = (jid, text, extra = {}) => ({ key: { remoteJid: jid, fromMe: false, ...extra }, message: { conversation: text } });
+const waitDone = office => new Promise(res => office.bus.on('event', e => { if (e.type === 'task' && (e.status === 'done' || e.status === 'error')) res(e); }));
+
+test('normalizePhone dan senderPhones', () => {
+  assert.equal(normalizePhone('012-345 6789'), '60123456789');
+  assert.equal(normalizePhone('+60 12 345 6789'), '60123456789');
+  assert.deepEqual(senderPhones({ remoteJid: '123@lid', remoteJidAlt: '60123456789@s.whatsapp.net' }), ['60123456789']);
+  assert.deepEqual(senderPhones({ remoteJid: '60123456789:3@s.whatsapp.net' }), ['60123456789']);
+});
+
+test('arahan pemilik jadi tugasan, laporan CEO dihantar balik', async () => {
+  const { store, office, sock } = await setup();
+  assert.equal(sock.user.id.startsWith('6011'), true);
+  const done = waitDone(office);
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom('60123456789@s.whatsapp.net', 'Tulis caption pakej 4 kamera')] });
+  await done; await tick();
+  const t = store.tasks()[0];
+  assert.equal(t.instruction, 'Tulis caption pakej 4 kamera');
+  assert.match(sock.sent[0].c.text, /tugasan #1/);
+  assert.match(sock.sent[1].c.text, /✅ Tugasan #1 siap/);
+  assert.match(sock.sent[1].c.text, /Laporan CEO\*\nSiap boss/);
+  assert.match(sock.sent[1].c.text, /Caption siap/);
+  assert.equal(sock.sent[1].jid, '60123456789@s.whatsapp.net');
+});
+
+test('pengirim @lid dengan nombor pemilik dalam remoteJidAlt diterima', async () => {
+  const { store, office, sock } = await setup();
+  const done = waitDone(office);
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom('999@lid', 'Buat poster', { remoteJidAlt: '60123456789@s.whatsapp.net' })] });
+  await done; await tick();
+  assert.equal(store.tasks().length, 1);
+  assert.equal(sock.sent.at(-1).jid, '999@lid');
+});
+
+test('orang lain, kumpulan dan mesej sendiri diabaikan', async () => {
+  const { store, sock } = await setup();
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [
+    msgFrom('60199999999@s.whatsapp.net', 'Bagi diskaun'),
+    msgFrom('1203@g.us', 'hai', { participant: '60123456789@s.whatsapp.net' }),
+    { key: { remoteJid: '60123456789@s.whatsapp.net', fromMe: true }, message: { conversation: 'x' } },
+  ] });
+  sock.ev.emit('messages.upsert', { type: 'append', messages: [msgFrom('60123456789@s.whatsapp.net', 'lama')] });
+  await tick();
+  assert.equal(store.tasks().length, 0);
+  assert.equal(sock.sent.length, 0);
+});
+
+test('arahan status dan bantuan tidak cipta tugasan', async () => {
+  const { store, sock } = await setup();
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom('60123456789@s.whatsapp.net', 'Status'), msgFrom('60123456789@s.whatsapp.net', 'menu')] });
+  await tick();
+  assert.equal(store.tasks().length, 0);
+  assert.match(sock.sent[0].c.text, /Semua agent lapang/);
+  assert.match(sock.sent[1].c.text, /Hantar arahan kepada CEO/);
+});
+
+test('fail dalam hasil agent dihantar sebagai gambar', async () => {
+  const oc = join(mkdtempSync(join(tmpdir(), 'oc-')), '.openclaw');
+  mkdirSync(join(oc, 'workspace-editor', 'poster'), { recursive: true });
+  const png = join(oc, 'workspace-editor', 'poster', 'tiandy.png');
+  writeFileSync(png, 'x');
+  const runAgent = async agent => ({ text: agent === 'ceo' ? '{"reply":"ok","steps":[{"agent":"editor","task":"Poster"}]}' : `Siap: ${png}` });
+  const store = makeStore(openDb(':memory:'));
+  saveWaSettings(store, { enabled: true, owner: '60123456789' });
+  const office = createOffice({ store, runAgent });
+  const { lib, sockets } = fakeLib();
+  const wa = createWhatsApp({ office, store, authDir: mkdtempSync(join(tmpdir(), 'wa-')), loadLib: async () => lib, log: quiet, fileOpts: { ocHome: oc } });
+  await wa.start();
+  sockets[0].ev.emit('connection.update', { connection: 'open' });
+  const done = waitDone(office);
+  sockets[0].ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom('60123456789@s.whatsapp.net', 'Buat poster')] });
+  await done; await tick();
+  const img = sockets[0].sent.find(m => m.c.image);
+  assert.ok(img, 'gambar dihantar');
+  assert.match(img.c.image.url, /tiandy\.png$/);
+});
+
+test('belum dipasang: tunggu kod; pair minta kod pada QR pertama', async () => {
+  const store = makeStore(openDb(':memory:'));
+  saveWaSettings(store, { enabled: true, owner: '60123456789' });
+  const office = createOffice({ store, runAgent: async () => ({ text: '' }) });
+  const { lib, sockets } = fakeLib({ registered: false });
+  const wa = createWhatsApp({ office, store, authDir: mkdtempSync(join(tmpdir(), 'wa-')), loadLib: async () => lib, log: quiet });
+  await wa.start();
+  assert.equal(wa.status().status, 'unpaired');
+  assert.equal(sockets.length, 0);
+  await wa.pair('011-1111 1111');
+  sockets[0].ev.emit('connection.update', { qr: 'qr-1' });
+  await tick();
+  assert.equal(sockets[0].paired, '601111111111');
+  assert.equal(wa.status().status, 'pairing');
+  assert.equal(wa.status().code, 'ABCD-1234');
+});
+
+test('dilog keluar dari telefon: sesi dipadam', async () => {
+  const store = makeStore(openDb(':memory:'));
+  saveWaSettings(store, { enabled: true, owner: '60123456789' });
+  const office = createOffice({ store, runAgent: async () => ({ text: '' }) });
+  const { lib, sockets } = fakeLib();
+  const dir = mkdtempSync(join(tmpdir(), 'wa-'));
+  const wa = createWhatsApp({ office, store, authDir: dir, loadLib: async () => lib, log: quiet });
+  await wa.start();
+  sockets[0].ev.emit('connection.update', { connection: 'close', lastDisconnect: { error: { output: { statusCode: 401 } } } });
+  assert.equal(wa.status().status, 'unpaired');
+  assert.equal(existsSync(dir), false);
+});
+
+test('pakej belum dipasang: status missing, server tidak jatuh', async () => {
+  const store = makeStore(openDb(':memory:'));
+  saveWaSettings(store, { enabled: true, owner: '60123456789' });
+  const office = createOffice({ store, runAgent: async () => ({ text: '' }) });
+  const wa = createWhatsApp({ office, store, authDir: '/tmp/x', loadLib: async () => { throw new Error('Cannot find package'); }, log: quiet });
+  await wa.start();
+  assert.equal(wa.status().status, 'missing');
+});
+
+test('hidupkan tanpa nombor pemilik ditolak', () => {
+  const store = makeStore(openDb(':memory:'));
+  assert.throws(() => saveWaSettings(store, { enabled: true, owner: '' }), /Isi nombor/);
+});
