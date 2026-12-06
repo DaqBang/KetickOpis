@@ -130,6 +130,14 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .stp .tk{color:var(--mut);font-size:14px;margin:0 0 6px}
 .out{white-space:pre-wrap;font:inherit;font-size:15px;overflow-wrap:anywhere;background:var(--bg);border-radius:10px;padding:10px 12px;margin:0;font-size:15px;max-height:320px;overflow-y:auto}
 .err{color:var(--bad)}
+.files{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin:0 0 8px}
+.fcard{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.fcard img,.fcard video{display:block;width:100%;max-height:340px;object-fit:contain;background:#000}
+.fcard audio{width:100%;padding:8px}
+.fdoc{display:block;padding:18px;text-align:center;font-weight:700;color:var(--ink)}
+.fcard figcaption{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center;padding:8px 10px;font-size:13px}
+.fcard figcaption span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 100px}
+.dl{background:var(--acc);color:#fff;border-radius:8px;padding:6px 12px;font-weight:700;text-decoration:none;min-height:32px;display:inline-flex;align-items:center}
 .cp{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;min-height:32px;padding:2px 10px;font-size:13px;margin-top:6px}
 .log{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;max-height:520px;overflow-y:auto}
 .log li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;padding:9px 14px;border-bottom:1px solid var(--line);font-size:15px}
@@ -244,21 +252,55 @@ function describe(e) {
 }
 
 const STL = { queued: 'Menunggu', planning: 'CEO merancang', running: 'Sedang dibuat', done: 'Siap', error: 'Gagal' };
-function renderTasks() {
-  const box = $('tasks');
-  if (!tasks.length) { box.innerHTML = '<div class="empty">Belum ada tugasan. Hantar arahan pertama di atas.</div>'; return; }
-  const open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.id));
-  box.innerHTML = tasks.map((t, i) => `<details class="task" data-id="${t.id}" ${open.has(String(t.id)) || (i === 0 && t.status !== 'queued') ? 'open' : ''}>
+const fileUrl = (f, dl) => '/api/file?path=' + encodeURIComponent(f.path) + (dl ? '&download=1' : '') + (TOKEN ? '&token=' + encodeURIComponent(TOKEN) : '');
+const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+function filesHtml(files) {
+  if (!files?.length) return '';
+  return `<div class="files">${files.map(f => `<figure class="fcard">
+    ${f.kind === 'image' ? `<a href="${esc(fileUrl(f))}" target="_blank" rel="noopener"><img src="${esc(fileUrl(f))}" alt="${esc(f.name)}" loading="lazy"></a>`
+      : f.kind === 'video' ? `<video src="${esc(fileUrl(f))}" controls preload="metadata" playsinline></video>`
+      : f.kind === 'audio' ? `<audio src="${esc(fileUrl(f))}" controls preload="none"></audio>`
+      : `<a class="fdoc" href="${esc(fileUrl(f))}" target="_blank" rel="noopener">Buka fail</a>`}
+    <figcaption><span title="${esc(f.path)}">${esc(f.name)} · ${size(f.size)}</span><a class="dl" href="${esc(fileUrl(f, 1))}" download="${esc(f.name)}">Muat turun</a></figcaption>
+  </figure>`).join('')}</div>`;
+}
+function taskHtml(t, open) {
+  return `<details class="task" data-id="${t.id}" ${open ? 'open' : ''}>
     <summary><span class="ins">#${t.id} ${esc(t.instruction)}</span><span class="st ${esc(t.status)}">${STL[t.status] || esc(t.status)}</span>
-    <span class="meta">${esc(hhmm(t.created_at))}${t.steps?.length ? ' · ' + t.steps.map(s => esc(NAME[s.agent] || s.agent)).join(' → ') : ''}</span></summary>
+    <span class="meta">${esc(hhmm(t.created_at))}${t.steps?.length ? ' · ' + t.steps.map(s => esc(NAME[s.agent] || s.agent)).join(' → ') : ''}${t.steps?.some(s => s.files?.length) ? ' · ada fail' : ''}</span></summary>
     <div class="body">
       ${t.reply ? `<p class="reply">CEO: ${esc(t.reply)}</p>` : ''}
       ${t.error && !t.steps?.some(s => s.error) ? `<p class="err">${esc(t.error)}</p>` : ''}
       ${(t.steps || []).map(s => `<div class="stp"><h3><span style="color:${LOOK[s.agent]?.c || 'inherit'}">${esc(NAME[s.agent] || s.agent)}</span><span class="st ${esc(s.status)}">${STL[s.status] || esc(s.status)}</span></h3>
         <p class="tk">${esc(s.task)}</p>
+        ${filesHtml(s.files)}
         ${s.output ? `<pre class="out">${esc(s.output)}</pre><button type="button" class="cp" data-copy="${t.id}:${s.seq}">Salin hasil</button>` : ''}
         ${s.error ? `<p class="err">${esc(s.error)}</p>` : ''}</div>`).join('')}
-    </div></details>`).join('');
+    </div></details>`;
+}
+// Kemas kini ikut tugasan: hanya tugasan yang berubah dilukis semula, supaya video yang sedang dimainkan tidak terhenti.
+const drawn = new Map();
+function renderTasks() {
+  const box = $('tasks');
+  if (!tasks.length) { box.innerHTML = '<div class="empty">Belum ada tugasan. Hantar arahan pertama di atas.</div>'; drawn.clear(); return; }
+  box.querySelector('.empty')?.remove();
+  const keep = new Set();
+  let prev = null;
+  tasks.forEach((t, i) => {
+    const id = String(t.id); keep.add(id);
+    const key = JSON.stringify(t);
+    let el = box.querySelector(`details[data-id="${id}"]`);
+    if (!el || drawn.get(id) !== key) {
+      const open = el ? el.open : (i === 0 && t.status !== 'queued');
+      const tmp = document.createElement('div'); tmp.innerHTML = taskHtml(t, open);
+      const fresh = tmp.firstElementChild;
+      if (el) el.replaceWith(fresh); el = fresh;
+      drawn.set(id, key);
+    }
+    if (prev ? prev.nextElementSibling !== el : box.firstElementChild !== el) prev ? prev.after(el) : box.prepend(el);
+    prev = el;
+  });
+  for (const el of [...box.querySelectorAll('details[data-id]')]) if (!keep.has(el.dataset.id)) { el.remove(); drawn.delete(el.dataset.id); }
 }
 $('tasks').addEventListener('click', async e => {
   const b = e.target.closest('[data-copy]'); if (!b) return;
