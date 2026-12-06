@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { AGENTS, WORKERS, ceoPrompt, workerPrompt, fallbackPlan } from './agents.js';
 import { pickJsonObject } from './openclaw.js';
+import { loadSettings } from './settings.js';
 
 // Pejabat: satu barisan tugasan. CEO rancang, kemudian agent bekerja ikut urutan.
 export function createOffice({ store, runAgent }) {
@@ -39,11 +40,13 @@ export function createOffice({ store, runAgent }) {
 
   async function runTask(id) {
     const { instruction } = store.task(id);
+    // Baca tetapan sekali bagi setiap tugasan: suntingan baharu terpakai pada tugasan seterusnya.
+    const settings = loadSettings(store);
     try {
       store.setTask(id, 'planning');
       emit('task', { taskId: id, status: 'planning' });
       setAgent('ceo', 'working', id, 'Merancang tugasan');
-      const plan = await planWith(id, instruction);
+      const plan = await planWith(id, instruction, settings);
       setAgent('ceo', 'idle');
       store.setTask(id, 'running', { reply: plan.reply });
       emit('task', { taskId: id, status: 'running', reply: plan.reply, agents: plan.steps.map(s => s.agent) });
@@ -56,7 +59,7 @@ export function createOffice({ store, runAgent }) {
         setAgent(s.agent, 'working', id, s.task);
         emit('step', { taskId: id, seq: i + 1, agent: s.agent, status: 'running', task: s.task, from: previous?.agent || 'ceo' });
         try {
-          const { text } = await runAgent(s.agent, workerPrompt(s, instruction, previous), { sessionKey: `task-${id}` });
+          const { text } = await runAgent(s.agent, workerPrompt(s, instruction, previous, settings), { sessionKey: `task-${id}` });
           store.endStep(sid, 'done', { output: text });
           emit('step', { taskId: id, seq: i + 1, agent: s.agent, status: 'done', output: text });
           previous = { agent: s.agent, output: text };
@@ -77,8 +80,8 @@ export function createOffice({ store, runAgent }) {
     }
   }
 
-  async function planWith(id, instruction) {
-    const { text } = await runAgent('ceo', ceoPrompt(instruction), { sessionKey: `task-${id}` });
+  async function planWith(id, instruction, settings) {
+    const { text } = await runAgent('ceo', ceoPrompt(instruction, settings), { sessionKey: `task-${id}` });
     const obj = pickJsonObject(text);
     if (obj && Array.isArray(obj.steps)) {
       const steps = obj.steps

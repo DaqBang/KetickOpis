@@ -1,3 +1,5 @@
+import { DEFAULTS, companyText } from './settings.js';
+
 // Senarai agent Ai Office. `id` mesti sama dengan id agent dalam OpenClaw
 // (`openclaw agents list`).
 export const AGENTS = [
@@ -10,9 +12,17 @@ export const AGENTS = [
 
 export const WORKERS = AGENTS.filter(a => a.id !== 'ceo').map(a => a.id);
 
-export function ceoPrompt(instruction) {
+function companyBlock(settings) {
+  const c = companyText(settings?.company);
+  return c ? `Profil syarikat:\n"""\n${c}\n"""\n\n` : '';
+}
+
+// `settings` datang dari Tetapan CEO (settings.js). Bahagian format JSON di bawah tetap, tidak boleh diedit.
+export function ceoPrompt(instruction, settings = DEFAULTS) {
   const team = AGENTS.filter(a => a.id !== 'ceo').map(a => `- ${a.id}: ${a.role}`).join('\n');
-  return `Kau CEO Ai Office untuk syarikat pemilik. Pemilik beri arahan ini:
+  return `${settings.ceoPrompt || DEFAULTS.ceoPrompt}
+
+${companyBlock(settings)}Pemilik beri arahan ini:
 
 """
 ${instruction}
@@ -28,8 +38,8 @@ Balas HANYA dengan JSON, tanpa teks lain, ikut bentuk ini:
 Kalau arahan tidak perlukan pasukan, beri "steps": [].`;
 }
 
-export function workerPrompt(step, instruction, previous) {
-  let p = `Arahan asal pemilik: "${instruction}"\n\nTugasan kau: ${step.task}`;
+export function workerPrompt(step, instruction, previous, settings) {
+  let p = `${companyBlock(settings)}Arahan asal pemilik: "${instruction}"\n\nTugasan kau: ${step.task}`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
   p += '\n\nBalas dengan hasil kerja kau sahaja, dalam Bahasa Malaysia kecuali diminta lain.';
   p += '\nKalau kau hasilkan fail (gambar, video, audio, PDF), simpan dalam folder workspace kau dan tulis laluan penuh setiap fail dalam balasan, supaya pemilik boleh lihat dan muat turun dari Ai Office.';

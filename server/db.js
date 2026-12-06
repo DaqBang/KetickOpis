@@ -28,6 +28,11 @@ export function openDb(file) {
       started_at TEXT,
       finished_at TEXT
     );
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
     CREATE TABLE IF NOT EXISTS events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       type TEXT NOT NULL,
@@ -54,6 +59,8 @@ export function makeStore(db) {
     insEvent: db.prepare('INSERT INTO events (type, data) VALUES (?, ?)'),
     recentEvents: db.prepare('SELECT * FROM events ORDER BY id DESC LIMIT ?'),
     doneCount: db.prepare("SELECT agent, COUNT(*) AS n FROM steps WHERE status='done' GROUP BY agent"),
+    getSetting: db.prepare('SELECT value FROM settings WHERE key=?'),
+    setSetting: db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')"),
   };
   return {
     createTask: text => Number(q.insTask.run(text).lastInsertRowid),
@@ -69,5 +76,7 @@ export function makeStore(db) {
     logEvent: (type, data) => Number(q.insEvent.run(type, JSON.stringify(data)).lastInsertRowid),
     events: (limit = 60) => q.recentEvents.all(limit).map(e => ({ id: e.id, type: e.type, at: e.at, ...JSON.parse(e.data) })),
     doneCounts: () => Object.fromEntries(q.doneCount.all().map(r => [r.agent, r.n])),
+    getSetting: key => { const r = q.getSetting.get(key); return r ? JSON.parse(r.value) : null; },
+    setSetting: (key, value) => q.setSetting.run(key, JSON.stringify(value)),
   };
 }
