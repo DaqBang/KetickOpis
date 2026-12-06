@@ -86,9 +86,9 @@ export function editorBlock(e = EDITOR_DEFAULTS) {
   return `${e.prompt || DEFAULT_EDITOR_PROMPT}\n\nGaya Editor:\n${lines.map(l => '- ' + l).join('\n')}\n\n`;
 }
 
-// Beberapa versi hanya untuk gambar dan poster. Video terlalu mahal untuk dibuat berkali-kali.
+// Beberapa versi hanya untuk gambar dan poster. Video terlalu mahal untuk dibuat berkali-kali, dan kalendar sudah banyak visual.
 export function editorVariants(step, e = EDITOR_DEFAULTS) {
-  return (e.variasi || 1) > 1 && !step.single && VISUALS[step.format]?.kind !== 'video' && !wantsTools(step);
+  return (e.variasi || 1) > 1 && !step.single && !step.afterCalendar && VISUALS[step.format]?.kind !== 'video' && !wantsTools(step);
 }
 
 // Arahan beberapa versi. Setiap versi ialah fail berasingan, dan penanda yang sama dengan Writer supaya splitVariants() boleh guna.

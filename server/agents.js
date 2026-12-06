@@ -4,6 +4,7 @@ import { formatBlock, formatList, structure, keyName } from './formats.js';
 import { editorBlock, editorVariants, editorVariantBlock } from './editor.js';
 import { visualBlock, visualList } from './visuals.js';
 import { toolsBlock, wantsTools } from './editortools.js';
+import { visualBrief } from './brief.js';
 
 // Senarai agent Ai Office. `id` mesti sama dengan id agent dalam OpenClaw
 // (`openclaw agents list`).
@@ -56,6 +57,7 @@ Hasil setiap langkah akan dihantar kepada langkah seterusnya.
 Untuk setiap langkah writer, pilih "format" (jenis tulisan) dari senarai ini: ${formatList()}.
 Kalau perlu beberapa jenis tulisan, buat satu langkah writer untuk setiap jenis.
 Untuk setiap langkah editor, pilih "format" (jenis visual dan saiznya) dari senarai ini: ${visualList()}. Tinggalkan kosong kalau arahan tidak jelas.
+Kalau pemilik mahu visual untuk tulisan, letak langkah writer dahulu, kemudian langkah editor: teks Writer dihantar kepada Editor secara automatik. Untuk kalendar kandungan dengan visual, guna writer jenis kalendar dan satu langkah editor sahaja (satu visual bagi setiap post).
 Balas HANYA dengan JSON, tanpa teks lain, ikut bentuk ini:
 {"reply":"jawapan ringkas kepada pemilik dalam Bahasa Malaysia","steps":[{"agent":"writer","format":"caption_fb","task":"arahan jelas untuk agent itu"}]}
 Kalau arahan tidak perlukan pasukan, beri "steps": [].`;
@@ -78,8 +80,11 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
   }
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
+  if (step.agent === 'editor') p += visualBrief(previous);
   // Teks siap post dari Writer: Marketer dan Blaster guna terus, tanpa tulis semula.
-  const ready = previous?.agent === 'writer' && ['marketer', 'blaster'].includes(step.agent) && structure(previous.output, previous.format)?.ready;
+  // Kalau Editor di tengah (writer, editor, marketer), teks Writer dihantar melalui step.writer.
+  const w = previous?.agent === 'writer' ? previous : step.writer;
+  const ready = w?.agent === 'writer' && ['marketer', 'blaster'].includes(step.agent) && structure(w.output, w.format)?.ready;
   if (ready) p += `\n\nTeks siap guna dari Writer. Guna teks ini TEPAT seperti ditulis, jangan ubah atau tulis semula kecuali tugasan kau minta:\n"""\n${ready}\n"""`;
   p += '\n\nBalas dengan hasil kerja kau sahaja, dalam Bahasa Malaysia kecuali diminta lain.';
   p += '\nKalau kau hasilkan fail (gambar, video, audio, PDF), simpan dalam folder workspace kau dan tulis laluan penuh setiap fail dalam balasan, supaya pemilik boleh lihat dan muat turun dari Ai Office.';
