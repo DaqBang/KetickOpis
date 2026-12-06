@@ -46,6 +46,39 @@ export function workerPrompt(step, instruction, previous, settings) {
   return p;
 }
 
+const clip = (t, n = 4000) => (t.length > n ? t.slice(0, n) + '\n[... dipotong]' : t);
+
+// Semakan CEO selepas semua langkah siap. Bahagian format JSON tetap, tidak boleh diedit.
+export function reviewPrompt(instruction, results, settings = DEFAULTS, canRedo = true) {
+  const work = results.map((r, i) => `Langkah ${i + 1} (${r.agent}): ${r.task}\nHasil:\n"""\n${clip(r.output)}\n"""`).join('\n\n');
+  let p = `${settings.review?.prompt || DEFAULTS.review.prompt}
+
+${companyBlock(settings)}Arahan asal pemilik:
+"""
+${instruction}
+"""
+
+Hasil kerja pasukan:
+
+${work}
+
+`;
+  p += canRedo
+    ? `Balas HANYA dengan JSON, tanpa teks lain, ikut bentuk ini:
+{"summary":"laporan ringkas kepada pemilik dalam Bahasa Malaysia","redo":[{"step":1,"feedback":"apa yang perlu dibaiki, dengan jelas"}]}
+Kalau semua hasil sudah elok, beri "redo": []. Minta pembetulan hanya untuk kesilapan yang penting.`
+    : `Ini semakan terakhir: tiada lagi pembetulan. Balas HANYA dengan JSON, tanpa teks lain, ikut bentuk ini:
+{"summary":"laporan ringkas kepada pemilik dalam Bahasa Malaysia, termasuk apa-apa yang pemilik perlu semak sendiri"}`;
+  return p;
+}
+
+export function redoPrompt(step, instruction, input, feedback, settings) {
+  let p = workerPrompt(step, instruction, input, settings);
+  p += `\n\nCEO sudah semak hasil kau untuk tugasan ini dan minta pembetulan:\n"""\n${feedback}\n"""`;
+  p += '\nBuat semula hasil kerja penuh dengan pembetulan itu. Kalau ada fail, simpan sebagai fail baharu dan tulis laluan penuhnya.';
+  return p;
+}
+
 // Kata kunci untuk pelan sandaran bila jawapan CEO tidak boleh dibaca sebagai JSON.
 export function fallbackPlan(instruction) {
   const t = instruction.toLowerCase();
