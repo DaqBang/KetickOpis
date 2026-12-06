@@ -24,7 +24,8 @@ test('CEO rancang, agent bekerja ikut urutan, hasil diteruskan', async () => {
   assert.equal(task.status, 'done');
   assert.equal(task.reply, 'Baik boss');
   assert.deepEqual(task.steps.map(s => [s.agent, s.status, s.output]), [['writer', 'done', 'hasil writer'], ['marketer', 'done', 'hasil marketer']]);
-  assert.deepEqual(calls.map(c => c.agent), ['ceo', 'writer', 'marketer']);
+  assert.deepEqual(calls.map(c => c.agent), ['ceo', 'writer', 'marketer', 'ceo']);
+  assert.match(calls[3].msg, /Hasil kerja pasukan/);
   assert.match(calls[2].msg, /hasil writer/);
   assert.equal(office.agents().find(a => a.id === 'writer').done, 1);
 });

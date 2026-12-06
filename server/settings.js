@@ -20,6 +20,11 @@ Tulis arahan setiap agent dengan jelas dan lengkap: sebut produk, harga, pelangg
 Jangan reka harga, tawaran atau maklumat syarikat yang tiada dalam profil syarikat. Kalau maklumat penting tiada, beritahu pemilik dalam "reply".
 Guna seberapa sedikit langkah yang perlu. Kalau soalan boleh dijawab terus, jawab sendiri tanpa pasukan.`;
 
+export const DEFAULT_REVIEW_PROMPT = `Kau CEO Ai Office. Pasukan kau sudah siapkan kerja untuk arahan pemilik.
+Semak setiap hasil: adakah ia ikut arahan pemilik, betul dengan profil syarikat (nama, harga, kawasan, cara hubungi), dan sedia untuk diguna?
+Jangan terima harga atau tawaran yang tiada dalam profil syarikat.
+Tulis laporan ringkas kepada pemilik: apa yang siap, dan apa yang pemilik perlu semak sendiri.`;
+
 export const DEFAULTS = {
   company: {
     nama: 'DB Smarthome & Security',
@@ -27,13 +32,20 @@ export const DEFAULTS = {
     produk: '', kawasan: '', hubungi: '', sasaran: '', gaya: '', nota: '',
   },
   ceoPrompt: DEFAULT_CEO_PROMPT,
+  review: { enabled: true, maxRounds: 1, prompt: DEFAULT_REVIEW_PROMPT },
 };
+export const REVIEW_MAX_ROUNDS = 2;
 
 export function loadSettings(store) {
   const saved = store.getSetting('ceo') || {};
   return {
     company: { ...DEFAULTS.company, ...(saved.company || {}) },
     ceoPrompt: typeof saved.ceoPrompt === 'string' && saved.ceoPrompt.trim() ? saved.ceoPrompt : DEFAULTS.ceoPrompt,
+    review: {
+      enabled: typeof saved.review?.enabled === 'boolean' ? saved.review.enabled : DEFAULTS.review.enabled,
+      maxRounds: Number.isInteger(saved.review?.maxRounds) ? saved.review.maxRounds : DEFAULTS.review.maxRounds,
+      prompt: typeof saved.review?.prompt === 'string' && saved.review.prompt.trim() ? saved.review.prompt : DEFAULTS.review.prompt,
+    },
   };
 }
 
@@ -49,7 +61,17 @@ export function saveSettings(store, input) {
   const ceoPrompt = typeof input.ceoPrompt === 'string' ? input.ceoPrompt.trim() : '';
   if (!ceoPrompt) throw new Error('Prompt CEO kosong. Tekan "Guna prompt asal" untuk isi semula.');
   if (ceoPrompt.length > PROMPT_MAX) throw new Error(`Prompt CEO terlalu panjang (had ${PROMPT_MAX} aksara)`);
-  store.setSetting('ceo', { company, ceoPrompt });
+  // Tetapan semakan boleh ditinggalkan (klien lama): kekalkan nilai sedia ada.
+  const cur = loadSettings(store).review, r = input.review ?? {};
+  const review = {
+    enabled: r.enabled === undefined ? cur.enabled : r.enabled === true,
+    maxRounds: r.maxRounds === undefined ? cur.maxRounds : Number(r.maxRounds),
+    prompt: r.prompt === undefined ? cur.prompt : (typeof r.prompt === 'string' ? r.prompt.trim() : ''),
+  };
+  if (!Number.isInteger(review.maxRounds) || review.maxRounds < 0 || review.maxRounds > REVIEW_MAX_ROUNDS) throw new Error(`Bilangan pembetulan mesti 0 hingga ${REVIEW_MAX_ROUNDS}`);
+  if (!review.prompt) throw new Error('Prompt semakan kosong. Tekan "Guna prompt asal" untuk isi semula.');
+  if (review.prompt.length > PROMPT_MAX) throw new Error(`Prompt semakan terlalu panjang (had ${PROMPT_MAX} aksara)`);
+  store.setSetting('ceo', { company, ceoPrompt, review });
   return loadSettings(store);
 }
 

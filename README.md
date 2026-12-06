@@ -25,7 +25,8 @@ Aliran satu tugasan:
 1. `POST /api/tasks` simpan arahan.
 2. CEO dipanggil dan membalas pelan dalam bentuk JSON: `{"reply": "...", "steps": [{"agent": "writer", "task": "..."}]}`. Kalau CEO tidak membalas JSON, server guna kata kunci untuk memilih agent.
 3. Setiap langkah dijalankan ikut urutan, dan hasil satu langkah dihantar kepada langkah seterusnya.
-4. Setiap perubahan dihantar ke `/api/stream`, dan pejabat menggerakkan watak ikut event tersebut.
+4. CEO semak semua hasil. Kalau ada kesilapan penting, CEO balas `{"summary": "...", "redo": [{"step": 1, "feedback": "..."}]}` dan agent itu buat semula dengan komen CEO. Lepas itu CEO semak kali terakhir dan tulis **Laporan CEO**. Kalau semakan gagal, tugasan tetap siap tanpa laporan.
+5. Setiap perubahan dihantar ke `/api/stream`, dan pejabat menggerakkan watak ikut event tersebut.
 
 ## Keperluan
 
@@ -113,8 +114,9 @@ Tekan butang **⚙ Tetapan CEO** di bahagian atas PWA. Ada dua bahagian:
 
 - **Profil syarikat**: nama, perniagaan, produk dan harga, kawasan, cara hubungi, pelanggan sasaran, gaya bahasa dan nota lain. CEO dan semua agent baca profil ini dalam setiap tugasan. Ruangan kosong tidak dihantar kepada agent.
 - **Prompt CEO**: cara CEO berfikir dan agihkan kerja. Boleh diedit bila-bila masa. Butang **Guna prompt asal** isi semula prompt default.
+- **Semakan CEO**: hidup atau mati, bilangan pusingan pembetulan (0 hingga 2, default 1), dan prompt semakan yang boleh diedit. Setiap pusingan tambah satu panggilan agent dan satu panggilan CEO.
 
-Format jawapan JSON CEO tidak termasuk dalam prompt yang boleh diedit. Server tambah format itu sendiri, jadi pelan CEO tetap boleh dibaca walaupun prompt ditukar.
+Format jawapan JSON CEO (pelan dan semakan) tidak termasuk dalam prompt yang boleh diedit. Server tambah format itu sendiri, jadi pelan CEO tetap boleh dibaca walaupun prompt ditukar.
 
 Tetapan disimpan dalam `server/data/office.db`, jadi `office.sh update` tidak memadamnya. Perubahan terpakai mulai tugasan seterusnya. Tugasan yang sedang berjalan guna tetapan lama.
 

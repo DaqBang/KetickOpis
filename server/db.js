@@ -40,8 +40,10 @@ export function openDb(file) {
       at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  // Lajur baharu untuk pangkalan data lama.
+  if (!db.prepare('PRAGMA table_info(tasks)').all().some(c => c.name === 'summary')) db.exec('ALTER TABLE tasks ADD COLUMN summary TEXT');
   // Tugasan yang tergantung masa server mati: tandakan gagal supaya tidak kekal "running".
-  db.exec(`UPDATE tasks SET status='error', error='Server dimulakan semula semasa tugasan berjalan' WHERE status IN ('queued','planning','running');
+  db.exec(`UPDATE tasks SET status='error', error='Server dimulakan semula semasa tugasan berjalan' WHERE status IN ('queued','planning','running','reviewing');
            UPDATE steps SET status='error', error='Server dimulakan semula' WHERE status IN ('queued','running');`);
   return db;
 }
@@ -49,7 +51,7 @@ export function openDb(file) {
 export function makeStore(db) {
   const q = {
     insTask: db.prepare('INSERT INTO tasks (instruction) VALUES (?)'),
-    setTask: db.prepare("UPDATE tasks SET status=?, reply=COALESCE(?, reply), error=?, updated_at=datetime('now') WHERE id=?"),
+    setTask: db.prepare("UPDATE tasks SET status=?, reply=COALESCE(?, reply), summary=COALESCE(?, summary), error=?, updated_at=datetime('now') WHERE id=?"),
     getTask: db.prepare('SELECT * FROM tasks WHERE id=?'),
     listTasks: db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT ?'),
     insStep: db.prepare('INSERT INTO steps (task_id, seq, agent, task) VALUES (?,?,?,?)'),
@@ -64,7 +66,7 @@ export function makeStore(db) {
   };
   return {
     createTask: text => Number(q.insTask.run(text).lastInsertRowid),
-    setTask: (id, status, { reply = null, error = null } = {}) => q.setTask.run(status, reply, error, id),
+    setTask: (id, status, { reply = null, summary = null, error = null } = {}) => q.setTask.run(status, reply, summary, error, id),
     task: id => {
       const t = q.getTask.get(id);
       return t && { ...t, steps: q.stepsOf.all(id) };

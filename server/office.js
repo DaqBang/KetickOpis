@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { AGENTS, WORKERS, ceoPrompt, workerPrompt, fallbackPlan } from './agents.js';
+import { AGENTS, WORKERS, ceoPrompt, workerPrompt, reviewPrompt, redoPrompt, fallbackPlan } from './agents.js';
 import { pickJsonObject } from './openclaw.js';
 import { loadSettings } from './settings.js';
 
@@ -51,32 +51,80 @@ export function createOffice({ store, runAgent }) {
       store.setTask(id, 'running', { reply: plan.reply });
       emit('task', { taskId: id, status: 'running', reply: plan.reply, agents: plan.steps.map(s => s.agent) });
 
-      const stepIds = plan.steps.map((s, i) => store.addStep(id, i + 1, s.agent, s.task));
-      let previous = null;
-      for (let i = 0; i < plan.steps.length; i++) {
-        const s = plan.steps[i], sid = stepIds[i];
-        store.startStep(sid);
-        setAgent(s.agent, 'working', id, s.task);
-        emit('step', { taskId: id, seq: i + 1, agent: s.agent, status: 'running', task: s.task, from: previous?.agent || 'ceo' });
-        try {
-          const { text } = await runAgent(s.agent, workerPrompt(s, instruction, previous, settings), { sessionKey: `task-${id}` });
-          store.endStep(sid, 'done', { output: text });
-          emit('step', { taskId: id, seq: i + 1, agent: s.agent, status: 'done', output: text });
-          previous = { agent: s.agent, output: text };
-        } catch (e) {
-          store.endStep(sid, 'error', { error: e.message });
-          emit('step', { taskId: id, seq: i + 1, agent: s.agent, status: 'error', error: e.message });
-          throw e;
-        } finally {
-          setAgent(s.agent, 'idle');
+      // Jalankan setiap langkah ikut urutan. `inputs[i]` ialah hasil yang langkah i terima, untuk pembetulan nanti.
+      const results = [], inputs = [];
+      let previous = null, seq = 0;
+      for (const s of plan.steps) {
+        inputs.push(previous);
+        const text = await runStep(id, ++seq, s.agent, s.task, workerPrompt(s, instruction, previous, settings), previous?.agent || 'ceo');
+        previous = { agent: s.agent, output: text };
+        results.push({ ...s, output: text });
+      }
+
+      // CEO semak hasil. Kalau ada yang perlu dibaiki, agent itu buat semula, kemudian CEO semak sekali lagi.
+      let summary = null;
+      if (results.length && settings.review.enabled) {
+        for (let round = 0; ; round++) {
+          const canRedo = round < settings.review.maxRounds;
+          const r = await reviewWith(id, instruction, results, settings, canRedo);
+          summary = r.summary;
+          if (!canRedo || !r.redo.length) break;
+          for (const fix of r.redo) {
+            const i = fix.index, s = results[i];
+            const text = await runStep(id, ++seq, s.agent, 'Pembetulan: ' + fix.feedback,
+              redoPrompt(s, instruction, inputs[i], fix.feedback, settings), 'ceo');
+            results[i] = { ...s, output: text };
+          }
         }
       }
-      store.setTask(id, 'done');
-      emit('task', { taskId: id, status: 'done', last: previous?.agent || 'ceo' });
+      const last = results.at(-1)?.agent || 'ceo';
+      store.setTask(id, 'done', { summary });
+      emit('task', { taskId: id, status: 'done', last, summary });
     } catch (e) {
       if (state.ceo.taskId === id) setAgent('ceo', 'idle');
       store.setTask(id, 'error', { error: e.message });
       emit('task', { taskId: id, status: 'error', error: e.message });
+    }
+  }
+
+  async function runStep(id, seq, agent, task, prompt, from) {
+    const sid = store.addStep(id, seq, agent, task);
+    store.startStep(sid);
+    setAgent(agent, 'working', id, task);
+    emit('step', { taskId: id, seq, agent, status: 'running', task, from });
+    try {
+      const { text } = await runAgent(agent, prompt, { sessionKey: `task-${id}` });
+      store.endStep(sid, 'done', { output: text });
+      emit('step', { taskId: id, seq, agent, status: 'done', output: text });
+      return text;
+    } catch (e) {
+      store.endStep(sid, 'error', { error: e.message });
+      emit('step', { taskId: id, seq, agent, status: 'error', error: e.message });
+      throw e;
+    } finally {
+      setAgent(agent, 'idle');
+    }
+  }
+
+  // Semakan CEO. Kalau CEO gagal atau tidak balas JSON, tugasan tetap siap: semakan hanya tambahan.
+  async function reviewWith(id, instruction, results, settings, canRedo) {
+    store.setTask(id, 'reviewing');
+    emit('task', { taskId: id, status: 'reviewing' });
+    setAgent('ceo', 'working', id, 'Menyemak hasil');
+    try {
+      const { text } = await runAgent('ceo', reviewPrompt(instruction, results, settings, canRedo), { sessionKey: `task-${id}` });
+      const obj = pickJsonObject(text);
+      if (!obj) return { summary: text.slice(0, 2000) || null, redo: [] };
+      const seen = new Set();
+      const redo = (canRedo && Array.isArray(obj.redo) ? obj.redo : [])
+        .map(r => ({ index: Number(r?.step) - 1, feedback: String(r?.feedback || '').trim() }))
+        .filter(r => Number.isInteger(r.index) && results[r.index] && r.feedback && !seen.has(r.index) && seen.add(r.index));
+      return { summary: String(obj.summary || '').slice(0, 2000) || null, redo };
+    } catch (e) {
+      emit('review', { taskId: id, status: 'error', error: e.message });
+      return { summary: null, redo: [] };
+    } finally {
+      setAgent('ceo', 'idle');
     }
   }
 
