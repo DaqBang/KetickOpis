@@ -66,7 +66,14 @@ case "${1:-start}" in
     echo; echo "Buka http://127.0.0.1:$PORT dalam pelayar."
     ;;
   stop)
-    stop_one server; stop_one gateway
+    stop_one server
+    # Server yang dihidupkan di luar skrip ini (pid tiada): hentikan ikut nama proses.
+    if port_open "$PORT"; then
+      pkill -f "^node index\.js" 2>/dev/null && echo "  server lama dihentikan"
+      for _ in $(seq 1 10); do port_open "$PORT" || break; sleep 1; done
+      port_open "$PORT" && echo "  AMARAN: port $PORT masih dipakai. Tutup sesi terminal lain yang menjalankan server."
+    fi
+    stop_one gateway
     command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock
     ;;
   restart) bash "$0" stop; sleep 2; bash "$0" start ;;
