@@ -7,11 +7,11 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Ai Office</title>
+<title>KetickOpis</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
 <style>
-/* Ai Office, disambung ke server/ (Fasa 2). Animasi ikut event sebenar dari OpenClaw. */
+/* KetickOpis (Ai Office), disambung ke server/ (Fasa 2). Animasi ikut event sebenar dari OpenClaw. */
 :root{color-scheme:light dark;
 --bg:light-dark(#f4efe6,#14191c);--ink:light-dark(#1d2326,#eef1ee);--mut:light-dark(#5d6669,#9aa6a8);
 --card:light-dark(#fffdf8,#1d2428);--line:light-dark(#e2d9ca,#2c363b);
@@ -31,6 +31,8 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 <style>
 .top{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px 24px;padding:20px 0 14px}
 .top h1{font-size:clamp(30px,5vw,42px)}
+.top h1.logo{font:clamp(20px,2.6vw,30px)/1.2 "Press Start 2P",monospace;letter-spacing:1px;color:var(--wall);text-shadow:3px 3px 0 var(--acc)}
+.wide{max-width:1680px;padding-left:max(2vw,14px);padding-right:max(2vw,14px)}
 .top p{margin:4px 0 0;color:var(--mut)}
 .stat{display:flex;gap:8px;flex-wrap:wrap}
 .pill{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-weight:700;font-size:14px;white-space:nowrap}
@@ -38,9 +40,9 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .conn::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--bad);margin-right:6px}
 .conn.on::before{background:var(--ok)}
 </style>
-<header class="wrap top">
+<header class="wrap top wide">
   <div>
-    <h1>Ai Office</h1>
+    <h1 class="logo">KetickOpis</h1>
     <p>Beri arahan kepada CEO. Dia rancang dan agihkan kepada pasukan.</p>
   </div>
   <div class="stat" aria-live="polite">
@@ -54,29 +56,53 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 </header>
 
 <style>
-.box{overflow-x:auto;border-radius:18px;box-shadow:0 10px 30px -14px rgba(0,0,0,.45)}
-.scene{position:relative;aspect-ratio:16/10;min-width:600px;background:var(--floor);overflow:hidden}
-.scene>svg{position:absolute;inset:0;width:100%;height:100%}
-.fl{fill:var(--floor)}.pl{stroke:var(--plank);stroke-width:2}.wl{fill:var(--wall)}.wn{fill:var(--win)}
-.gl{fill:var(--glass);opacity:.35;stroke:var(--glass);stroke-width:4}.dk{fill:var(--desk)}.dt{fill:var(--deskt)}
-.mn{fill:#22292c}.sc{fill:#7fd3e0}.rg{fill:var(--rug);opacity:.55}.lf{fill:#3f8a55}.pt{fill:#c8643f}
-.lb{font:600 15px Fredoka,sans-serif;fill:var(--ink);opacity:.55}
-.ag{position:absolute;width:44px;height:64px;transform:translate(-50%,-100%);cursor:pointer}
-.ag svg{width:100%;height:100%;overflow:visible}
-.ag .fp{transform-origin:center;transition:transform .15s}.ag.left .fp{transform:scaleX(-1)}
-.ag .lg{transform-box:fill-box;transform-origin:top center}
-.ag.walk .l1{animation:step .45s infinite alternate}.ag.walk .l2{animation:step .45s infinite alternate-reverse}
-.ag.walk svg{animation:bob .225s infinite alternate}.ag.work .arm{animation:bob .3s infinite alternate}
-@keyframes step{from{transform:rotate(-22deg)}to{transform:rotate(22deg)}}@keyframes bob{to{transform:translateY(-2px)}}
-.tag{position:absolute;top:100%;left:50%;transform:translateX(-50%);font:700 12px Nunito,sans-serif;white-space:nowrap;background:var(--card);color:var(--ink);padding:0 7px;border-radius:99px;margin-top:2px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
-.ag.hl{filter:drop-shadow(0 0 7px var(--acc))}
-.bub{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:#fff;color:#1d2326;border-radius:12px;padding:5px 9px;font:700 13px/1.25 Nunito,sans-serif;width:max-content;max-width:190px;box-shadow:0 3px 10px rgba(0,0,0,.25);opacity:0;transition:opacity .25s;pointer-events:none}
-.bub::after{content:"";position:absolute;top:100%;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:#fff}
+/* Pejabat gaya game retro: piksel 5 unit, crispEdges, watak sprite 10x16. */
+.box{overflow-x:auto;border:4px solid #111;box-shadow:0 0 0 4px var(--rf),8px 8px 0 4px rgba(0,0,0,.3);background:#111}
+.scene{--rf:light-dark(#e8603c,#ff5ec8);position:relative;aspect-ratio:16/10;min-width:560px;overflow:hidden;background:#222}
+.box{--rf:light-dark(#e8603c,#ff5ec8)}
+.scene::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:1000;background:repeating-linear-gradient(0deg,rgba(0,0,0,.07) 0 2px,transparent 2px 4px)}
+.scene>svg{position:absolute;inset:0;width:100%;height:100%;shape-rendering:crispEdges}
+.f1{fill:light-dark(#e9d8b4,#2b2640)}.f2{fill:light-dark(#dcc79e,#241f36)}
+.w1{fill:light-dark(#2f6f73,#141a33)}.w2{fill:light-dark(#255a5e,#0f1428)}.w3{fill:light-dark(#173f42,#090c1a)}
+.wf{fill:light-dark(#7a5230,#3b2a1a)}.wg{fill:light-dark(#8fd3f2,#0b1b3f)}.cl{fill:light-dark(#ffffff,#ffe9a8)}.sun{fill:light-dark(#ffd23f,#f4f1c9)}
+.sb{fill:#111}.sb2{fill:light-dark(#20263f,#0a0a14)}
+.sign{font:20px "Press Start 2P",monospace;fill:light-dark(#ffd23f,#ff5ec8)}.sign2{font:20px "Press Start 2P",monospace;fill:light-dark(#e8603c,#5e2bff)}
+.ck{fill:#111}.ckf{fill:#f4f1e6}.ckh{fill:#111}
+.dk{fill:light-dark(#8a5a35,#5a3a22)}.dt{fill:light-dark(#c08a5a,#7d5637)}.dk2{fill:light-dark(#6b4426,#3d2716)}
+.mn{fill:#3a3f4b}.scr{fill:light-dark(#5aa9b8,#1d3b44)}.scr.on{fill:#0c2a14}
+.code rect{fill:transparent}.code.on rect{fill:#39ff7a}.code.on{animation:cblink .8s steps(2) infinite}
+@keyframes cblink{50%{opacity:.35}}
+.kb{fill:#d9d9d9}.mug{fill:#e8603c}.gold{fill:#e0b43c}
+.gl{fill:light-dark(#9fd8e0,#3d6f8a)}.rugc{fill:light-dark(#b8404a,#4a1d3f)}
+.rug{fill:light-dark(#e98a6b,#3a2d6b)}.rug2{fill:light-dark(#ffd23f,#ff5ec8)}
+.ch{fill:light-dark(#2f6f73,#5e2bff)}
+.mc{fill:#4a4f5a}.mcs{fill:#111}.mcn{fill:#9aa0a6}.cup{fill:#fff}.led{fill:#ff3b3b}
+.wc{fill:#cfd8dc}.wcb{fill:#6ec6ff}
+.ar{fill:#5e2bff}.ars{fill:#111}.arp{fill:#ffd23f}.arm2{fill:#ff5ec8}.arg{fill:#39ff7a}
+.pt{fill:#b5532f}.pt2{fill:#8c3d20}.lf{fill:#2f9e4f}.lf2{fill:#1f7a3a}
+.b1{fill:#e8603c}.b2{fill:#3a7bd5}.b3{fill:#ffd23f}
+.lbl{font:9px "Press Start 2P",monospace;fill:light-dark(#3b2a1a,#c9c3ff);opacity:.8}
+.arscr{animation:cblink 1.2s steps(2) infinite}
+.ag{position:absolute;width:40px;height:64px;transform:translate(-50%,-100%);cursor:pointer}
+.ag svg{width:100%;height:100%;overflow:visible;display:block;shape-rendering:crispEdges}
+.ag .fp{transform-box:view-box;transform-origin:5px 8px}.ag.left .fp{transform:scaleX(-1)}
+.ag .fB{visibility:hidden}
+.ag.walk .fA{animation:fa .32s steps(1) infinite}.ag.walk .fB{animation:fb .32s steps(1) infinite}
+@keyframes fa{0%{visibility:visible}50%{visibility:hidden}}@keyframes fb{0%{visibility:hidden}50%{visibility:visible}}
+.ag.walk svg{animation:hop .32s steps(1) infinite}@keyframes hop{50%{transform:translateY(-4px)}}
+.ag.work .arm{animation:typ .24s steps(1) infinite}@keyframes typ{50%{transform:translateY(-1px)}}
+.tag{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px;font:8px/1 "Press Start 2P",monospace;white-space:nowrap;background:#111;color:#fff;padding:4px 5px 3px;border:2px solid var(--agc,#fff)}
+.ag.hl{filter:drop-shadow(0 0 0 var(--agc)) drop-shadow(3px 0 0 var(--agc)) drop-shadow(-3px 0 0 var(--agc))}
+.ag:focus-visible{outline:3px dashed var(--acc);outline-offset:4px}
+.bub{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);background:#fff;color:#111;border:3px solid #111;box-shadow:4px 4px 0 rgba(0,0,0,.35);padding:1px 8px 3px;font:20px/1 VT323,monospace;width:max-content;max-width:210px;opacity:0;pointer-events:none}
+.bub::after{content:"";position:absolute;top:100%;left:calc(50% - 6px);width:12px;height:7px;background:#111;clip-path:polygon(0 0,100% 0,50% 100%)}
 .bub.on{opacity:1}
-.bar{position:absolute;bottom:calc(100% + 2px);left:4px;right:4px;height:5px;border-radius:9px;background:rgba(0,0,0,.2);overflow:hidden;display:none}
-.ag.work .bar{display:block}.bar i{position:absolute;inset:0 auto 0 0;width:40%;background:var(--ok);border-radius:9px;animation:slide 1.2s infinite ease-in-out}
-@keyframes slide{0%{left:-40%}100%{left:100%}}
-.pap{position:absolute;width:14px;height:18px;background:#fff;border:2px solid #cfd6d8;border-radius:2px;right:-6px;top:30px;display:none}
+.bar{position:absolute;bottom:calc(100% + 1px);left:-2px;right:-2px;height:9px;border:2px solid #111;background:#333;display:none}
+.ag.work .bar{display:block}
+.bar i{display:block;height:100%;background:repeating-linear-gradient(90deg,#39ff7a 0 4px,transparent 4px 6px);animation:load 1.6s steps(8) infinite}
+@keyframes load{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.pap{position:absolute;width:16px;height:11px;background:#fff;border:2px solid #111;right:-10px;top:30px;display:none}
+.pap::after{content:"";position:absolute;left:1px;right:1px;top:0;height:5px;background:linear-gradient(to bottom right,transparent 48%,#111 50%,transparent 54%),linear-gradient(to bottom left,transparent 48%,#111 50%,transparent 54%)}
 .ag.carry .pap{display:block}
 </style>
 <style>
@@ -85,12 +111,6 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .inst{display:none;margin-left:8px;border:0;border-radius:99px;background:var(--wall);color:#fff;padding:4px 12px;font-size:14px;min-height:32px}
 .inst.on{display:inline-block}
 </style>
-<main class="wrap">
-  <div class="down" id="down" role="status">Ai Office belum hidup.
-    <small>Buka app OpenClaw dan biarkan satu sesi terminal terbuka. Halaman ini akan bersambung sendiri bila server sedia.</small></div>
-  <div class="box"><div class="scene" id="scene"></div></div>
-  <p class="hintsc">Tekan mana-mana watak untuk lihat detail kerjanya.</p>
-</main>
 
 <style>
 .cmd{margin-top:16px;background:var(--wall);color:#eef6f5;border-radius:18px;padding:16px}
@@ -103,22 +123,14 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .chips button{min-height:36px;border:1px solid rgba(255,255,255,.35);background:transparent;color:inherit;border-radius:99px;padding:4px 12px;font-size:14px}
 .msg{font-size:14px;margin-top:8px;min-height:1.4em}
 </style>
-<section class="wrap">
-  <form class="cmd" id="cmd">
-    <h2><label for="cin">Arahan kepada CEO</label></h2>
-    <div class="row">
-      <textarea id="cin" rows="1" placeholder="Cth: Buat kempen promosi CCTV 4 kamera untuk Disember"></textarea>
-      <button class="go" id="send" type="submit">Hantar</button>
-    </div>
-    <div class="chips" id="chips"></div>
-    <div class="msg" id="msg" role="status"></div>
-  </form>
-</section>
 
 <style>
-.grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;margin:18px auto 40px}
-@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
-.panel h2{font-size:22px;margin:0 0 10px}
+.lay{display:grid;grid-template-columns:minmax(230px,290px) minmax(0,1fr) minmax(300px,420px);grid-template-areas:"log office tasks";gap:18px;max-width:1680px;margin:0 auto 32px;padding:0 max(2vw,14px);align-items:start}
+.cl{grid-area:log}.cm{grid-area:office}.cr{grid-area:tasks}
+.col>h2{font-size:22px;margin:0 0 10px}
+@media(min-width:1200px){.cl,.cr{position:sticky;top:12px;max-height:calc(100dvh - 24px);display:flex;flex-direction:column}.cl .log,.cr .tasks{flex:1;min-height:0;overflow-y:auto;max-height:none}.cr .tasks{align-content:start;padding:2px 4px 2px 2px}}
+@media(max-width:1199px){.lay{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);grid-template-areas:"office office" "log tasks"}}
+@media(max-width:760px){.lay{grid-template-columns:minmax(0,1fr);grid-template-areas:"office" "tasks" "log"}}
 .tasks{display:grid;gap:10px}
 .task{background:var(--card);border:1px solid var(--line);border-radius:14px}
 .task summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 14px;cursor:pointer}
@@ -170,16 +182,31 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .log li:last-child{border:0}.log time{color:var(--mut);font-size:13px;white-space:nowrap;padding-top:2px}
 .empty{padding:18px;color:var(--mut)}
 </style>
-<section class="wrap grid">
-  <div class="panel">
-    <h2>Tugasan</h2>
-    <div class="tasks" id="tasks"><div class="empty">Belum ada tugasan. Hantar arahan pertama di atas.</div></div>
-  </div>
-  <div class="panel">
+<div class="lay">
+  <aside class="col cl" aria-label="Log aktiviti">
     <h2>Log aktiviti</h2>
     <ul class="log" id="log"><li class="empty">Belum ada aktiviti.</li></ul>
-  </div>
-</section>
+  </aside>
+  <main class="col cm">
+  <div class="down" id="down" role="status">KetickOpis belum hidup.
+    <small>Buka app OpenClaw dan biarkan satu sesi terminal terbuka. Halaman ini akan bersambung sendiri bila server sedia.</small></div>
+    <div class="box"><div class="scene" id="scene"></div></div>
+    <p class="hintsc">Tekan mana-mana watak untuk lihat detail kerjanya atau tukar namanya.</p>
+  <form class="cmd" id="cmd">
+    <h2><label for="cin">Arahan kepada CEO</label></h2>
+    <div class="row">
+      <textarea id="cin" rows="1" placeholder="Cth: Buat kempen promosi CCTV 4 kamera untuk Disember"></textarea>
+      <button class="go" id="send" type="submit">Hantar</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="msg" id="msg" role="status"></div>
+  </form>
+  </main>
+  <aside class="col cr" aria-label="Tugasan">
+    <h2>Tugasan</h2>
+    <div class="tasks" id="tasks"><div class="empty">Belum ada tugasan. Hantar arahan pertama kepada CEO.</div></div>
+  </aside>
+</div>
 
 
 <style>
@@ -321,6 +348,8 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 
 <style>
 .agd .seth h2 small{display:block;font:600 14px Nunito,sans-serif;color:var(--mut);margin-top:4px}
+.nmrow{display:grid;gap:6px;padding:12px 18px 0}.nmrow label{font-weight:700}
+.nmin{display:flex;gap:8px}.nmin input{flex:1;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink)}
 .agnow{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:var(--bg);font-weight:700}
 .agnow i{width:12px;height:12px;border-radius:50%;background:var(--mut);flex:none}.agnow i.on{background:var(--ok)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
@@ -397,6 +426,9 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 <dialog class="setd agd" id="agDlg" aria-labelledby="agTitle">
   <form method="dialog">
     <div class="seth"><h2 id="agTitle">Agent</h2><button class="x" type="button" id="agClose" aria-label="Tutup">×</button></div>
+    <div class="nmrow"><label for="agName">Nama agent</label>
+      <div class="nmin"><input id="agName" maxlength="20" autocomplete="off" spellcheck="false"><button class="btn2" type="button" id="agNameSave">Simpan nama</button></div>
+      <small class="hint">Nama ini dipapar di pejabat, log, tugasan dan WhatsApp. Kosongkan untuk guna nama asal.</small></div>
     <div class="setb2" id="agBody"></div>
     <div class="setf"><span class="smsg" id="agMsg" role="status"></span><button class="btn2" type="button" id="agSet">⚙ Tetapan CEO</button><button class="btn2" type="button" id="agDone">Tutup</button></div>
   </form>
@@ -417,30 +449,88 @@ const api = (path, opt = {}) => fetch(path, { ...opt, headers: { 'content-type':
 
 // ---------- Pejabat ----------
 const LOOK = {
-  ceo: { c: '#e8603c', h: '#2b1d16', d: [170, 250] },
-  writer: { c: '#3a7bd5', h: '#5a3a22', d: [440, 260] },
-  editor: { c: '#8e5bd6', h: '#1d1d1d', d: [640, 260] },
-  marketer: { c: '#2f8f6b', h: '#7a4a1f', d: [440, 490] },
-  blaster: { c: '#d99a1e', h: '#3b2a1a', d: [640, 490] },
+  ceo: { c: '#e8603c', h: '#2b1d16', p: '#1b1b2f', d: [170, 250] },
+  writer: { c: '#3a7bd5', h: '#5a3a22', p: '#2f3640', d: [440, 260] },
+  editor: { c: '#8e5bd6', h: '#1d1d1d', p: '#2f3640', d: [640, 260] },
+  marketer: { c: '#2f8f6b', h: '#7a4a1f', p: '#3b3b3b', d: [440, 490] },
+  blaster: { c: '#d99a1e', h: '#3b2a1a', p: '#2f3640', d: [640, 490] },
 };
 // Jenis tulisan Writer (server/formats.js).
 const FMT = { kalendar: 'Kalendar', caption_fb: 'Caption FB', caption_ig: 'Caption IG', caption_tiktok: 'Caption TikTok', iklan: 'Iklan', skrip_video: 'Skrip video', broadcast_wa: 'Broadcast WA', artikel: 'Artikel', umum: 'Umum' };
-const NAME = { ceo: 'CEO', writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster', system: 'Sistem' };
+const DEF_NAME = { ceo: 'CEO', writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster' };
+const NAME = { ...DEF_NAME, system: 'Sistem' };
 const P = {};
 const sc = $('scene');
+const R = (x, y, w, h, c = '', extra = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}"${c ? ` class="${c}"` : ''}${extra}/>`;
 {
-  const pl = Array.from({ length: 12 }, (_, i) => `<line x1="0" y1="${70 + i * 48}" x2="1000" y2="${70 + i * 48}"/>`).join('');
-  const dk = Object.values(LOOK).map(({ d: [x, y] }) => `<rect class="dk" x="${x-62}" y="${y-74}" width="124" height="50" rx="6"/><rect class="dt" x="${x-62}" y="${y-80}" width="124" height="44" rx="6"/><rect class="mn" x="${x-20}" y="${y-110}" width="40" height="30" rx="3"/><rect class="sc" x="${x-16}" y="${y-106}" width="32" height="21" rx="2"/>`).join('');
-  const pt = [[60,590],[320,96],[960,590],[330,600]].map(([x,y]) => `<rect class="pt" x="${x-14}" y="${y-22}" width="28" height="24" rx="4"/><circle class="lf" cx="${x}" cy="${y-34}" r="20"/><circle class="lf" cx="${x-12}" cy="${y-26}" r="12"/><circle class="lf" cx="${x+12}" cy="${y-28}" r="13"/>`).join('');
-  sc.innerHTML = `<svg viewBox="0 0 1000 625" role="img" aria-label="Pelan lantai pejabat"><rect class="fl" width="1000" height="625"/><g class="pl">${pl}</g><rect class="wl" width="1000" height="70"/><g class="wn"><rect x="360" y="14" width="120" height="40" rx="4"/><rect x="520" y="14" width="120" height="40" rx="4"/><rect x="680" y="14" width="120" height="40" rx="4"/></g><rect class="gl" x="30" y="86" width="270" height="230" rx="6"/><rect class="fl" x="190" y="310" width="70" height="12"/><text class="lb" x="44" y="112">Bilik CEO</text><ellipse class="rg" cx="540" cy="335" rx="230" ry="170"/>${dk}<ellipse class="dk" cx="860" cy="470" rx="95" ry="52"/><ellipse class="dt" cx="860" cy="464" rx="88" ry="45"/><text class="lb" x="808" y="560">Bilik mesyuarat</text><rect class="dk" x="840" y="96" width="130" height="56" rx="6"/><rect class="mn" x="858" y="74" width="34" height="40" rx="4"/><circle cx="875" cy="92" r="6" fill="#e8603c"/><rect x="912" y="88" width="20" height="24" rx="3" fill="#fff"/><text class="lb" x="852" y="180">Sudut kopi</text>${pt}</svg>`;
+  // Semua bentuk berganda 5 unit (1 "piksel"), supaya nampak macam game 8-bit.
+  let s = '<defs><pattern id="chk" width="50" height="50" patternUnits="userSpaceOnUse">' + R(0, 0, 50, 50, 'f1') + R(0, 0, 25, 25, 'f2') + R(25, 25, 25, 25, 'f2') + '</pattern></defs>';
+  s += R(0, 0, 1000, 625, '', ' fill="url(#chk)"');
+  // Dinding, papan tanda, tingkap, jam, rak buku
+  s += R(0, 0, 1000, 80, 'w1') + R(0, 70, 1000, 10, 'w2') + R(0, 80, 1000, 5, 'w3');
+  for (let x = 20; x < 1000; x += 60) s += R(x, 5, 5, 60, 'w2');
+  s += R(30, 10, 310, 52, 'sb') + R(35, 15, 300, 42, 'sb2') + '<text x="188" y="48" text-anchor="middle" class="sign2">KetickOpis</text><text x="185" y="45" text-anchor="middle" class="sign">KetickOpis</text>';
+  for (const x of [380, 540, 700]) s += R(x, 10, 120, 55, 'wf') + R(x + 5, 15, 110, 45, 'wg') + R(x + 57, 15, 5, 45, 'wf') + R(x + 5, 35, 110, 5, 'wf') + R(x + 15, 20, 15, 5, 'cl') + R(x + 20, 25, 20, 5, 'cl') + R(x + 75, 45, 10, 10, 'sun');
+  s += R(865, 15, 40, 40, 'ck') + R(870, 20, 30, 30, 'ckf') + R(884, 24, 3, 12, 'ckh') + R(884, 34, 10, 3, 'ckh');
+  s += R(925, 12, 65, 58, 'dk') + R(930, 17, 55, 22, 'dk2') + R(930, 44, 55, 22, 'dk2');
+  for (const [x, c] of [[932, 'b1'], [941, 'b2'], [950, 'b3'], [963, 'b1'], [972, 'b2']]) s += R(x, 19, 7, 20, c);
+  for (const [x, c] of [[932, 'b3'], [941, 'b1'], [954, 'b2'], [963, 'b3']]) s += R(x, 46, 7, 20, c);
+  // Bilik CEO (dinding kaca dengan pintu)
+  s += R(35, 90, 265, 230, 'rugc') + R(30, 85, 5, 240, 'gl') + R(300, 85, 5, 240, 'gl') + R(30, 320, 160, 5, 'gl') + R(260, 320, 45, 5, 'gl');
+  s += '<text x="45" y="108" class="lbl">BILIK CEO</text>';
+  // Karpet tengah
+  s += R(370, 170, 360, 380, 'rug') + R(380, 180, 340, 360, 'rug2') + R(390, 190, 320, 340, 'rug');
+  // Meja kerja setiap agent: meja, CRT, papan kekunci, mug
+  for (const [id, L] of Object.entries(LOOK)) {
+    const [x, y] = L.d;
+    s += R(x - 60, y - 80, 120, 30, 'dt') + R(x - 60, y - 50, 120, 20, 'dk') + R(x - 56, y - 30, 10, 15, 'dk2') + R(x + 46, y - 30, 10, 15, 'dk2');
+    s += R(x - 26, y - 126, 52, 44, 'mn') + R(x - 20, y - 120, 40, 30, 'scr', ` id="scr-${id}"`);
+    s += `<g id="code-${id}" class="code">` + R(x - 16, y - 116, 20, 3) + R(x - 16, y - 110, 28, 3) + R(x - 16, y - 104, 14, 3) + R(x - 16, y - 98, 24, 3) + '</g>';
+    s += R(x - 6, y - 82, 12, 4, 'mn') + R(x - 24, y - 76, 40, 8, 'kb') + R(x + 32, y - 92, 10, 12, 'mug') + R(x + 42, y - 88, 4, 6, 'mug');
+    if (id === 'ceo') s += R(x - 18, y - 46, 36, 8, 'gold');
+  }
+  // Sudut kopi
+  s += R(850, 100, 50, 65, 'mc') + R(857, 108, 36, 18, 'mcs') + R(870, 132, 10, 16, 'mcn') + R(866, 150, 18, 12, 'cup') + R(889, 104, 6, 6, 'led');
+  s += R(915, 95, 30, 70, 'wc') + R(918, 98, 24, 25, 'wcb') + '<text x="852" y="188" class="lbl">KOPI</text>';
+  // Bilik mesyuarat
+  s += R(790, 405, 20, 20, 'ch') + R(840, 405, 20, 20, 'ch') + R(890, 405, 20, 20, 'ch') + R(790, 505, 20, 20, 'ch') + R(840, 505, 20, 20, 'ch') + R(890, 505, 20, 20, 'ch');
+  s += R(775, 430, 160, 55, 'dt') + R(775, 485, 160, 12, 'dk') + '<text x="772" y="570" class="lbl">MESYUARAT</text>';
+  // Mesin arked
+  s += R(40, 495, 60, 12, 'arm2') + R(40, 505, 60, 105, 'ar') + R(47, 515, 46, 35, 'ars') + R(52, 522, 12, 5, 'arg arscr') + R(70, 535, 15, 5, 'arg arscr') + R(47, 557, 46, 12, 'arp') + R(55, 560, 5, 5, 'led') + R(75, 560, 5, 5, 'arg');
+  // Pokok
+  for (const [x, y] of [[330, 610], [965, 610], [745, 150], [330, 150]]) s += R(x - 15, y - 25, 30, 25, 'pt') + R(x - 18, y - 30, 36, 6, 'pt2') + R(x - 20, y - 55, 15, 15, 'lf') + R(x - 8, y - 65, 16, 20, 'lf') + R(x + 5, y - 55, 15, 15, 'lf') + R(x - 4, y - 45, 8, 18, 'lf2');
+  sc.innerHTML = `<svg viewBox="0 0 1000 625" role="img" aria-label="Pelan lantai pejabat KetickOpis">${s}</svg>`;
+}
+const shade = (hex, f) => '#' + hex.slice(1).match(/../g).map(h => Math.round(parseInt(h, 16) * f).toString(16).padStart(2, '0')).join('');
+// Watak sprite 10x16 piksel: kaki frame A/B untuk berjalan, tangan bergerak bila menaip.
+function sprite(id, L) {
+  const r = (x, y, w, h, f) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}"/>`;
+  const SK = '#f1c27d', SH = '#d9a066', C = L.c, CD = shade(L.c, .72), PA = L.p, SO = '#1a1a1a';
+  let hair = r(2, 1, 6, 2, L.h) + r(2, 3, 1, 2, L.h);
+  if (id === 'writer') hair += r(1, 2, 1, 6, L.h) + r(8, 2, 1, 2, L.h);
+  if (id === 'marketer') hair += r(3, 0, 1, 1, L.h) + r(5, 0, 1, 1, L.h) + r(7, 0, 1, 1, L.h);
+  if (id === 'editor') hair = r(2, 0, 6, 2, '#c0392b') + r(1, 2, 8, 1, '#c0392b') + r(7, 2, 3, 1, '#922b21') + r(2, 3, 1, 2, L.h);
+  let face = r(2, 2, 6, 5, SK) + r(2, 6, 6, 1, SH) + r(5, 4, 1, 1, '#1a1a1a') + r(7, 4, 1, 1, '#1a1a1a') + r(6, 5, 1, 1, SH);
+  if (id === 'writer') face += r(4, 4, 5, 1, '#1a1a1a');
+  if (id === 'blaster') face += r(1, 3, 1, 3, '#555') + r(1, 6, 4, 1, '#555') + r(4, 6, 1, 1, '#e8603c');
+  const tie = id === 'ceo' ? r(4, 8, 2, 1, '#fff') + r(5, 8, 1, 3, '#8b1e1e') : r(4, 7, 2, 1, '#fff');
+  const legsA = r(3, 12, 2, 2, PA) + r(5, 12, 2, 2, PA) + r(3, 14, 2, 1, SO) + r(5, 14, 2, 1, SO);
+  const legsB = r(2, 12, 2, 2, PA) + r(6, 12, 2, 2, PA) + r(1, 14, 3, 1, SO) + r(6, 14, 3, 1, SO);
+  return `<svg viewBox="0 0 10 16" aria-hidden="true">${r(1, 15, 8, 1, 'rgba(0,0,0,.28)')}<g class="fp">
+    <g class="fA">${legsA}</g><g class="fB">${legsB}</g>
+    ${r(1, 8, 1, 3, CD)}${r(2, 7, 6, 5, C)}${r(2, 11, 6, 1, CD)}${tie}
+    <g class="arm">${r(7, 8, 2, 3, CD)}${r(8, 11, 1, 1, SK)}</g>
+    ${face}${hair}</g></svg>`;
 }
 for (const [id, L] of Object.entries(LOOK)) {
   const el = document.createElement('div');
   el.className = 'ag'; el.title = 'Detail ' + NAME[id];
+  el.style.setProperty('--agc', L.c);
   el.setAttribute('role', 'button'); el.tabIndex = 0;
   el.addEventListener('click', () => openAgent(id));
   el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAgent(id); } });
-  el.innerHTML = `<div class="bar"><i></i></div><div class="bub"></div><svg viewBox="0 0 44 64"><ellipse cx="22" cy="62" rx="14" ry="3.5" fill="rgba(0,0,0,.22)"/><g class="fp"><rect class="lg l1" x="14" y="44" width="7" height="17" rx="3" fill="#2a3135"/><rect class="lg l2" x="23" y="44" width="7" height="17" rx="3" fill="#2a3135"/><rect x="10" y="26" width="24" height="22" rx="8" fill="${L.c}"/><rect class="arm" x="29" y="30" width="7" height="14" rx="3.5" fill="${L.c}" style="filter:brightness(.85)"/><circle cx="22" cy="16" r="11" fill="#f2c7a0"/><path d="M11 15a11 11 0 0 1 22 0c-3-4-8-5-12-3c-3 1-7 1-10 3z" fill="${L.h}"/><circle cx="26" cy="17" r="1.6" fill="#1d2326"/><circle cx="19" cy="17" r="1.6" fill="#1d2326"/>${id === 'ceo' ? '<path d="M20 28l2 9l2-9z" fill="#1d2326"/>' : ''}</g></svg><div class="pap"></div><span class="tag">${NAME[id]}</span>`;
+  el.innerHTML = `<div class="bar"><i></i></div><div class="bub"></div>${sprite(id, L)}<div class="pap"></div><span class="tag"></span>`;
+  el.querySelector('.tag').textContent = NAME[id];
   sc.appendChild(el);
   P[id] = { id, d: L.d, x: L.d[0], y: L.d[1] + 46, t: null, el, bub: el.querySelector('.bub'), chain: Promise.resolve(), status: 'idle' };
   place(P[id]);
@@ -468,7 +558,23 @@ async function deliver(from, to, line) {
   await near(from, to); say(from, line); await wait(1300);
   from.el.classList.remove('carry'); await home(from);
 }
-function setWork(id, on) { P[id].status = on ? 'working' : 'idle'; P[id].el.classList.toggle('work', on); counts(); }
+function setWork(id, on) {
+  P[id].status = on ? 'working' : 'idle'; P[id].el.classList.toggle('work', on);
+  $('scr-' + id)?.classList.toggle('on', on); $('code-' + id)?.classList.toggle('on', on);
+  counts();
+}
+// Nama agent boleh ditukar pemilik (server/names.js). Kemas kini pejabat, log baru dan tugasan.
+function applyNames(names) {
+  if (!names) return;
+  let changed = false;
+  for (const id of Object.keys(DEF_NAME)) {
+    const n = names[id] || DEF_NAME[id];
+    if (NAME[id] !== n) { NAME[id] = n; changed = true; }
+    if (P[id]) { P[id].el.querySelector('.tag').textContent = n; P[id].el.title = 'Detail ' + n; }
+  }
+  if (changed && typeof renderTasks === 'function') { drawn.clear(); renderTasks(); }
+  if (changed && agOpen) setAgTitle(agOpen);
+}
 
 // ---------- Data ----------
 let tasks = [], done = 0;
@@ -698,6 +804,7 @@ function animate(e) {
 }
 function onEvent(e) {
   if (e.type === 'whatsapp') { waShow(e); return; }
+  if (e.type === 'names') { applyNames(e.names); return; }
   const d = describe(e); if (d) log(d[0], d[1], e.at);
   animate(e);
   if (e.type === 'task' || e.type === 'step' || e.type === 'approval' || e.type === 'retry' || e.type === 'choice') refreshTasks();
@@ -718,6 +825,7 @@ function connect() {
 async function load() {
   try {
     const [a, t, ev] = await Promise.all([api('/api/agents'), api('/api/tasks'), api('/api/events')]);
+    applyNames(a.names);
     done = a.agents.reduce((n, x) => n + x.done, 0);
     for (const x of a.agents) if (P[x.id]) setWork(x.id, x.status === 'working');
     tasks = t.tasks; renderTasks();
@@ -1015,10 +1123,14 @@ async function loadAgent() {
   try { const d = await api('/api/agents/' + agOpen); $('agBody').innerHTML = agentHtml(d); $('agMsg').textContent = ''; }
   catch (err) { $('agMsg').textContent = 'Tak dapat baca detail: ' + err.message; }
 }
+function setAgTitle(id) {
+  const a = LOOK[id];
+  $('agTitle').innerHTML = `<span style="color:${a.c}">${esc(NAME[id])}</span><small>${esc({ ceo: 'Terima arahan, rancang, agih dan semak kerja pasukan', writer: 'Copywriting: caption, iklan, skrip', editor: 'Poster dan video', marketer: 'Jadual dan post ke media sosial', blaster: 'Balas mesej pelanggan' }[id])}${NAME[id] !== DEF_NAME[id] ? ' · id: ' + id : ''}</small>`;
+}
 function openAgent(id) {
   agOpen = id;
-  const a = LOOK[id];
-  $('agTitle').innerHTML = `<span style="color:${a.c}">${esc(NAME[id])}</span><small>${esc({ ceo: 'Terima arahan, rancang, agih dan semak kerja pasukan', writer: 'Copywriting: caption, iklan, skrip', editor: 'Poster dan video', marketer: 'Jadual dan post ke media sosial', blaster: 'Balas mesej pelanggan' }[id])}</small>`;
+  setAgTitle(id);
+  $('agName').value = NAME[id]; $('agName').placeholder = DEF_NAME[id];
   $('agSet').classList.toggle('hide', id !== 'ceo' && id !== 'writer');
   $('agSet').textContent = id === 'writer' ? '⚙ Tetapan Writer' : '⚙ Tetapan CEO';
   $('agBody').innerHTML = '<p class="hint">Memuatkan…</p>';
@@ -1026,6 +1138,18 @@ function openAgent(id) {
   loadAgent();
 }
 $('agDlg').addEventListener('close', () => { agOpen = null; });
+async function saveAgName() {
+  const id = agOpen; if (!id) return;
+  $('agNameSave').disabled = true; $('agMsg').textContent = 'Menyimpan nama…';
+  try {
+    const r = await api('/api/names', { method: 'PUT', body: JSON.stringify({ id, name: $('agName').value }) });
+    applyNames(r.names); $('agName').value = NAME[id];
+    $('agMsg').textContent = 'Nama disimpan.';
+  } catch (err) { $('agMsg').textContent = 'Gagal simpan nama: ' + err.message; }
+  $('agNameSave').disabled = false;
+}
+$('agNameSave').addEventListener('click', saveAgName);
+$('agName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveAgName(); } });
 for (const b of ['agClose', 'agDone']) $(b).addEventListener('click', () => $('agDlg').close());
 $('agSet').addEventListener('click', () => { const id = agOpen; $('agDlg').close(); id === 'writer' ? openWriter() : openSettings(); });
 $('agBody').addEventListener('click', e => {

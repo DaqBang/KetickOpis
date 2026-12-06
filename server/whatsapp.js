@@ -4,6 +4,7 @@
 import { rmSync, mkdirSync } from 'node:fs';
 import { extractFiles, resolveAllowed } from './files.js';
 import { structure, stepKey, keyName, FORMATS } from './formats.js';
+import { loadNames } from './names.js';
 
 export const DEFAULT_WA = { enabled: false, owner: '' };
 const MAX_FILES = 6;
@@ -41,7 +42,6 @@ export function saveWaSettings(store, input = {}) {
 
 const clip = (t, n) => (t.length > n ? t.slice(0, n) + '\n[...]' : t);
 const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari)\n*kalendar*: post 7 hari akan datang\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
-const NAMES = { writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster', ceo: 'CEO' };
 const DECIDE_RE = /^(lulus|tolak)\b\s*#?(\d+)?\s*([\s\S]*)$/i;
 
 export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLib, log = console, fileOpts }) {
@@ -186,7 +186,7 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     }
     if (low === 'status') {
       const busy = office.agents().filter(a => a.status === 'working');
-      return send(jid, { text: busy.length ? busy.map(a => `• ${a.name}: ${a.detail || 'bekerja'}`).join('\n') + `\n\nDalam barisan: ${office.queued()}` : 'Semua agent lapang. Tiada tugasan berjalan.' });
+      return send(jid, { text: busy.length ? busy.map(a => `• ${loadNames(store)[a.id] || a.name}: ${a.detail || 'bekerja'}`).join('\n') + `\n\nDalam barisan: ${office.queued()}` : 'Semua agent lapang. Tiada tugasan berjalan.' });
     }
     try {
       const t = office.submit(text, { parentId: linked });
@@ -224,7 +224,7 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
       // Teks siap post dipakai hanya bila ia mengandungi semua bahagian (skrip video: caption sahaja, jadi hantar penuh).
       const st = s.agent === 'writer' ? structure(s.output, s.format) : null;
       const ready = st?.ready && st.sections.every(x => st.ready.includes(x.text)) ? st.ready : null;
-      msg += `\n\n*${keyName(k, NAMES)}*\n${clip(ready || s.output || '', 2500)}`;
+      msg += `\n\n*${keyName(k, loadNames(store))}*\n${clip(ready || s.output || '', 2500)}`;
     }
     msg += `\n\n_Balas mesej ini untuk minta perubahan pada tugasan #${t.id}._`;
     remember(await send(jid, { text: clip(msg, 12000) }), t.id);
@@ -259,8 +259,8 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
       m += `\n\nBalas *pilih 1*${e.variants.length > 2 ? ', *pilih 2* atau *pilih 3*' : ' atau *pilih 2*'}.`;
       return remember(await send(jid, { text: clip(m, 12000) }), e.taskId);
     }
-    let msg = `⏸️ Tugasan #${e.taskId} perlukan kelulusan kau.\n${clip(t?.instruction || '', 150)}\n\n*${NAMES[e.agent] || e.agent} akan:* ${clip(e.task || '', 600)}`;
-    if (e.preview) msg += `\n\n*Hasil ${NAMES[e.preview.agent] || e.preview.agent}:*\n${clip(e.preview.output, 2500)}`;
+    let msg = `⏸️ Tugasan #${e.taskId} perlukan kelulusan kau.\n${clip(t?.instruction || '', 150)}\n\n*${loadNames(store)[e.agent] || e.agent} akan:* ${clip(e.task || '', 600)}`;
+    if (e.preview) msg += `\n\n*Hasil ${loadNames(store)[e.preview.agent] || e.preview.agent}:*\n${clip(e.preview.output, 2500)}`;
     msg += `\n\nBalas *lulus ${e.taskId}* atau *tolak ${e.taskId} sebab*.\nBoleh tambah catatan, contoh: *lulus ${e.taskId} post pukul 8 malam*`;
     remember(await send(jid, { text: msg }), e.taskId);
   }

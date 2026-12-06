@@ -12,6 +12,7 @@ import { loadSettings, saveSettings, DEFAULTS, COMPANY_FIELDS, PROMPT_MAX } from
 import { createWhatsApp, saveWaSettings } from './whatsapp.js';
 import { structure, FORMATS } from './formats.js';
 import { STATUSES } from './library.js';
+import { loadNames, saveName, DEFAULT_NAMES, NAME_MAX } from './names.js';
 import { loadWriter, saveWriter, WRITER_DEFAULTS, WRITER_FIELDS, WRITER_PROMPT_MAX, LANGS, EMOJIS } from './writer.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -56,7 +57,19 @@ const server = createServer(async (req, res) => {
   try {
     if (url.pathname.startsWith('/api/')) {
       if (!authed(req, url)) return json(res, 401, { error: 'Token salah' });
-      if (req.method === 'GET' && url.pathname === '/api/agents') return json(res, 200, { agents: office.agents(), queued: office.queued() });
+      if (req.method === 'GET' && url.pathname === '/api/agents') {
+        const names = loadNames(store);
+        return json(res, 200, { agents: office.agents().map(a => ({ ...a, name: names[a.id] || a.name })), queued: office.queued(), names });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/names') return json(res, 200, { names: loadNames(store), defaults: DEFAULT_NAMES, max: NAME_MAX });
+      if (req.method === 'PUT' && url.pathname === '/api/names') {
+        const { id, name } = await body(req);
+        try {
+          const names = saveName(store, String(id || ''), name);
+          office.bus.emit('event', { id: 0, type: 'names', at: new Date().toISOString(), names });
+          return json(res, 200, { names });
+        } catch (e) { return json(res, e.code === 404 ? 404 : 400, { error: e.message }); }
+      }
       const ag = url.pathname.match(/^\/api\/agents\/([a-z]+)$/);
       if (req.method === 'GET' && ag) {
         const d = office.detail(ag[1]);
@@ -207,6 +220,6 @@ async function serveStatic(path, res) {
 }
 
 server.listen(PORT, HOST, () => {
-  console.log(`Ai Office berjalan: http://${HOST === '0.0.0.0' ? '<IP-tablet>' : HOST}:${PORT}`);
+  console.log(`KetickOpis berjalan: http://${HOST === '0.0.0.0' ? '<IP-tablet>' : HOST}:${PORT}`);
   if (TOKEN) console.log('Token diperlukan: buka dengan ?token=<OFFICE_TOKEN> sekali, ia akan diingat.');
 });
