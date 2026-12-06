@@ -280,6 +280,30 @@ Hasil Editor yang menyebut fail dalam workspace disimpan juga (satu item bagi se
 - WhatsApp: `pustaka` senaraikan tulisan dan visual (🎨), dan `pustaka visual` senaraikan visual sahaja serta hantar fail pertama setiap item.
 - API: `GET /api/library?visual=1`; setiap item ada `kind` dan `files`.
 
+### Writer ke Hanan: tulisan dengan visual
+
+Kalau pemilik mahu visual untuk tulisan, CEO letak langkah Writer dahulu, kemudian langkah Editor. Teks Writer dihantar kepada Editor bersama brief ikut jenis tulisan:
+
+- **Kalendar kandungan**: satu langkah Editor sahaja. Brief senaraikan setiap post (tarikh, platform, saiz dan idea visual; paling banyak 14 post) dan minta Editor mulakan setiap post dengan `=== POST n ===` diikuti laluan fail. Saiz ikut platform: TikTok 1080 x 1920, Instagram 1080 x 1080, Facebook 1200 x 630, lain-lain 1080 x 1080. Versi visual tidak diminta untuk kalendar.
+- **Skrip video** dan **iklan**: brief ikut bahagian skrip (babak, teks skrin) dan iklan (tajuk, butang).
+- **Caption dan lain-lain**: brief teks pendek pada visual yang sama tepat dengan teks Writer. Harga, nombor telefon dan tawaran tidak boleh direka.
+
+Marketer dan Blaster tetap menerima teks siap Writer walaupun Editor berada di tengah.
+
+### Visual dipasang pada draf
+
+Bila Editor menerima hasil Writer terus, fail visualnya dipasang pada draf Writer dalam Pustaka (lajur `media`), jadi tab Kalendar dan Pustaka menunjuk teks dan visual bersama.
+
+- Kalendar: fail dipadankan ikut penanda `=== POST n ===`. Tanpa penanda, fail dipadankan ikut urutan hanya kalau bilangan fail sama dengan bilangan post.
+- Draf tunggal menerima semua fail Editor (paling banyak 6). Kalau bilangan tidak sepadan, tiada apa dipasang supaya tidak tersalah padan; visual masih ada dalam tab Visual.
+- WhatsApp `kalendar` menunjuk nama fail dan menghantar visual pertama setiap draf (paling banyak 4 draf).
+
+### Semakan visual oleh CEO
+
+Semasa semakan, CEO dapat nota automatik: saiz piksel sebenar fail (PNG, JPEG, GIF, WebP dibaca dari kepala fail) dibanding saiz jenis visual atau platform post kalendar, gambar terlalu kecil, tiada fail dalam balasan Editor, dan fail logo Tetapan Editor yang tiada. Video tidak disemak saiznya.
+
+Semakan ini tidak membaca isi gambar. Teks yang terbaca, logo dan nombor telefon disemak CEO melalui senarai semak dan baris `SEMAKAN:` yang Editor diminta tulis di hujung balasan. Baris itu pengakuan Editor sendiri, bukan bukti; CEO diminta minta pembetulan kalau ia tiada atau mengaku ada yang tidak lengkap.
+
 ## WhatsApp CEO
 
 Beri arahan kepada CEO melalui WhatsApp bila berada di luar rumah. Server Ai Office login sebagai **peranti terpaut** kepada satu nombor WhatsApp bot, sama macam WhatsApp Web, menggunakan pustaka [Baileys](https://github.com/WhiskeySockets/Baileys).

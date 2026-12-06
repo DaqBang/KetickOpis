@@ -79,6 +79,12 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
     return null;
   }
 
+  // Hasil Writer terdekat sebelum langkah i: Marketer dan Blaster perlukannya walaupun Editor ada di tengah.
+  function writerFor(plan, i) {
+    for (let j = i - 1; j >= 0; j--) if (plan.steps[j].agent === 'writer' && plan.steps[j].output !== undefined) return { agent: 'writer', output: plan.steps[j].output, format: plan.steps[j].format };
+    return null;
+  }
+
   async function runTask(id) {
     const t = store.task(id);
     // "pustaka #12" dalam arahan: teks item itu dilampirkan untuk CEO dan semua agent.
@@ -123,10 +129,11 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
         const task = s.note ? `${s.task}\nCatatan pemilik semasa lulus: ${s.note}` : s.task;
         // Writer: contoh tulisan berbintang dari Pustaka untuk jenis yang sama, dan tarikh hari ini untuk kalendar.
         const extra = s.agent === 'writer' ? { examples: store.lib.examples(s.format, 2).map(x => x.text), today: today() } : {};
-        const out = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task, ...extra }, instruction, input, settings, ctx?.latest[stepKey(s)] ?? (s.agent === 'writer' ? undefined : ctx?.latest[s.agent])), input?.agent || 'ceo', sk, s.format);
+        const afterCalendar = input?.agent === 'writer' && input.format === 'kalendar';
+        const out = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task, ...extra, writer: writerFor(plan, i), afterCalendar }, instruction, input, settings, ctx?.latest[stepKey(s)] ?? (s.agent === 'writer' ? undefined : ctx?.latest[s.agent])), input?.agent || 'ceo', sk, s.format);
         // Writer atau Editor beri beberapa versi: berhenti dan tunggu pemilik pilih satu.
         const wantsVersions = s.agent === 'writer' ? s.format !== 'kalendar' && settings.writer.variasi > 1
-          : s.agent === 'editor' && editorVariants(s, settings.editor);
+          : s.agent === 'editor' && editorVariants({ ...s, afterCalendar }, settings.editor);
         const vs = wantsVersions ? splitVariants(out) : [];
         if (vs.length) {
           s.variants = vs; s.seq = seq;
@@ -162,13 +169,22 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
       }
       const last = results.at(-1)?.agent || 'ceo';
       // Simpan hasil Writer dan Editor ke Pustaka (kalendar: satu item bagi setiap post). Gagal simpan tidak gagalkan tugasan.
-      for (const agent of ['writer', 'editor']) {
-        let saved = [];
-        for (const r of results) if (r.agent === agent) {
-          try { saved = saved.concat(agent === 'writer' ? store.lib.addFromWriter(id, r.format, r.output) : store.lib.addFromEditor(id, r.format, r.output)); } catch (e) { console.error('[pustaka]', e.message); }
-        }
-        if (saved.length) emit('library', { taskId: id, ids: saved, agent });
-      }
+      // Editor yang menerima hasil Writer terus (writer, editor): fail visualnya dipasang pada draf Writer itu.
+      const savedW = [], savedE = [], idsAt = new Map();
+      let paired = 0;
+      plan.steps.forEach((r, i) => {
+        if (r.output === undefined) return;
+        try {
+          if (r.agent === 'writer') { const ids = store.lib.addFromWriter(id, r.format, r.output); idsAt.set(i, ids); savedW.push(...ids); }
+          if (r.agent === 'editor') {
+            savedE.push(...store.lib.addFromEditor(id, r.format, r.output));
+            const j = plan.steps.findLastIndex((x, k) => k < i && x.output !== undefined);
+            if (j >= 0 && plan.steps[j].agent === 'writer' && idsAt.get(j)?.length) paired += store.lib.pairMedia(idsAt.get(j), r.output);
+          }
+        } catch (e) { console.error('[pustaka]', e.message); }
+      });
+      if (savedW.length) emit('library', { taskId: id, ids: savedW, agent: 'writer' });
+      if (savedE.length || paired) emit('library', { taskId: id, ids: savedE, agent: 'editor', paired });
       store.setTask(id, 'done', { summary });
       emit('task', { taskId: id, status: 'done', last, summary });
     } catch (e) {

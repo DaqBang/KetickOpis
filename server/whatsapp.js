@@ -170,7 +170,7 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
       const head = it => `*#${it.id}* ${kindName(it)}${it.agent === 'editor' ? ' 🎨' : ''}${it.starred ? ' ⭐' : ''}`;
       const body = it => it.agent === 'editor'
         ? (extractFiles(it.text, fileOpts).map(f => f.name).join(', ') || clip(it.text, 150))
-        : clip(it.text, 300);
+        : clip(it.text, 300) + (it.media.length ? `\n📎 ${it.media.length} visual` : '');
       await send(jid, { text: `📚 *Pustaka*${pu[1] ? ` "${clip(pu[1], 40)}"` : ''}\n\n` + items.map(it => `${head(it)}\n${body(it)}`).join('\n\n')
         + '\n\n_Guna semula: hantar arahan dengan *pustaka #id*, contoh "Tulis versi raya dari pustaka #' + items[0].id + '"._' });
       // Pustaka visual: hantar juga fail pertama setiap item supaya boleh dilihat terus.
@@ -180,7 +180,11 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     if (/^kalendar$/i.test(text)) {
       const items = store.lib.upcoming(7);
       if (!items.length) return send(jid, { text: 'Tiada post draf untuk 7 hari akan datang. Cuba: "Buat kalendar kandungan minggu depan".' });
-      return send(jid, { text: '🗓️ *Kalendar 7 hari*\n\n' + items.map(it => `*${it.tarikh}*${it.platform ? ' · ' + it.platform : ''} (#${it.id})\n${clip(it.text, 400)}${it.visual ? '\n_Visual: ' + clip(it.visual, 150) + '_' : ''}`).join('\n\n') });
+      const media = it => extractFiles(it.media.join('\n'), fileOpts);
+      await send(jid, { text: '🗓️ *Kalendar 7 hari*\n\n' + items.map(it => `*${it.tarikh}*${it.platform ? ' · ' + it.platform : ''} (#${it.id})\n${clip(it.text, 400)}${it.visual ? '\n_Visual: ' + clip(it.visual, 150) + '_' : ''}${media(it).length ? '\n📎 ' + media(it).map(f => f.name).join(', ') : ''}`).join('\n\n') });
+      // Visual yang sudah dipasang pada draf: hantar fail pertama setiap draf (paling banyak 4 draf).
+      for (const it of items.filter(x => media(x).length).slice(0, 4)) await sendFiles(jid, media(it).slice(0, 1), null, `#${it.id}`);
+      return;
     }
     if (/^pilih\b/i.test(text)) return send(jid, { text: 'Tulis nombor versi, contoh *pilih 2*, atau *pilih 12 2* untuk tugasan #12.' });
     const c = text.match(/^cuba(?:\s+semula)?\s*#?(\d+)?\s*$/i);

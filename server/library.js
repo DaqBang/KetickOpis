@@ -22,7 +22,10 @@ export function migrateLibrary(db) {
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`);
   // Pangkalan data lama: item sedia ada ialah tulisan Writer.
-  if (!db.prepare('PRAGMA table_info(library)').all().some(c => c.name === 'agent')) db.exec("ALTER TABLE library ADD COLUMN agent TEXT NOT NULL DEFAULT 'writer'");
+  const cols = db.prepare('PRAGMA table_info(library)').all().map(c => c.name);
+  if (!cols.includes('agent')) db.exec("ALTER TABLE library ADD COLUMN agent TEXT NOT NULL DEFAULT 'writer'");
+  // Fail visual (JSON: senarai laluan) yang dipasang pada draf Writer oleh Editor.
+  if (!cols.includes('media')) db.exec('ALTER TABLE library ADD COLUMN media TEXT');
 }
 
 // Nama jenis (tulisan atau visual) untuk paparan.
@@ -39,8 +42,14 @@ export function addDays(ymd, n) {
 }
 const validDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z'));
 
+// Penanda post dalam balasan Editor: "=== POST 3 ===".
+const POST_RE = /^[ \t]*(?:#{1,4}[ \t]*)?(?:\*{1,2})?[ \t]*=*[ \t]*POST[ \t]*(\d+)\b.*$/i;
+export const MAX_MEDIA = 6;
+const shape = row => (row ? { ...row, media: row.media ? JSON.parse(row.media) : [] } : row);
+
 export function makeLibrary(db) {
   const q = {
+    setMedia: db.prepare('UPDATE library SET media=? WHERE id=?'),
     ins: db.prepare('INSERT INTO library (task_id, format, platform, tarikh, visual, text, agent) VALUES (?,?,?,?,?,?,?)'),
     dup: db.prepare('SELECT id FROM library WHERE text=? LIMIT 1'),
     get: db.prepare('SELECT * FROM library WHERE id=?'),
@@ -83,7 +92,7 @@ export function makeLibrary(db) {
     if (kalendar) where.push('tarikh IS NOT NULL');
     const order = kalendar ? 'tarikh, id' : 'id DESC';
     const sql = `SELECT * FROM library ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT ?`;
-    return db.prepare(sql).all(...args, Math.min(Number(limit) || 100, 300));
+    return db.prepare(sql).all(...args, Math.min(Number(limit) || 100, 300)).map(shape);
   }
 
   function update(id, input = {}) {
@@ -107,7 +116,42 @@ export function makeLibrary(db) {
     }
     const keys = Object.keys(set);
     if (keys.length) db.prepare(`UPDATE library SET ${keys.map(k => k + '=?').join(', ')} WHERE id=?`).run(...keys.map(k => set[k]), it.id);
-    return q.get.get(it.id);
+    return shape(q.get.get(it.id));
+  }
+
+  // Pasang fail visual Editor pada draf Writer dari satu langkah (`ids`).
+  // Kalendar: ikut penanda "=== POST n ===" dalam balasan Editor, atau ikut urutan kalau bilangan fail sama dengan bilangan post.
+  // Lain-lain: satu draf menerima semua fail; beberapa draf hanya kalau bilangan fail sama (ikut urutan). Selain itu tiada apa dipasang.
+  // Pulangkan bilangan draf yang dapat visual.
+  function pairMedia(ids, output, opts) {
+    const items = ids.map(id => q.get.get(Number(id))).filter(Boolean);
+    if (!items.length) return 0;
+    const all = extractFiles(output, opts);
+    if (!all.length) return 0;
+    const groups = items.map(() => []);
+    const calendar = items.some(it => it.format === 'kalendar');
+    let sections = null;
+    if (calendar) {
+      const found = [];
+      let cur = null;
+      for (const line of String(output).split(/\r?\n/)) {
+        const m = line.match(POST_RE);
+        if (m) { cur = { n: Number(m[1]), lines: [] }; found.push(cur); } else if (cur) cur.lines.push(line);
+      }
+      if (found.length) sections = found;
+    }
+    if (sections) {
+      for (const sec of sections) if (groups[sec.n - 1]) groups[sec.n - 1].push(...extractFiles(sec.lines.join('\n'), opts));
+    } else if (items.length === 1) groups[0].push(...all);
+    else if (all.length === items.length) all.forEach((f, i) => groups[i].push(f));
+    let n = 0;
+    groups.forEach((g, i) => {
+      const paths = [...new Set(g.map(f => f.path))].slice(0, MAX_MEDIA);
+      if (!paths.length) return;
+      q.setMedia.run(JSON.stringify(paths), items[i].id);
+      n++;
+    });
+    return n;
   }
 
   function remove(id) {
@@ -115,10 +159,10 @@ export function makeLibrary(db) {
   }
 
   return {
-    add, addFromWriter, addFromEditor, list, update, remove,
-    get: id => q.get.get(Number(id)) || null,
+    add, addFromWriter, addFromEditor, pairMedia, list, update, remove,
+    get: id => shape(q.get.get(Number(id))) || null,
     examples: (format, n = 2) => (format ? q.examples.all(format, n) : []),
-    upcoming: (days = 7, from = today()) => q.upcoming.all(from, addDays(from, days - 1)),
+    upcoming: (days = 7, from = today()) => q.upcoming.all(from, addDays(from, days - 1)).map(shape),
   };
 }
 
@@ -128,5 +172,5 @@ export function refsBlock(lib, instruction) {
   const items = ids.map(id => lib.get(id)).filter(Boolean);
   if (!items.length) return '';
   return '\n\nRujukan dari Pustaka (guna sebagai asas):\n' + items.map(it =>
-    `#${it.id} (${kindName(it)}${it.agent === 'editor' ? ', fail visual: laluan fail ada dalam teks' : ''}):\n"""\n${it.text.slice(0, 3000)}\n"""`).join('\n');
+    `#${it.id} (${kindName(it)}${it.agent === 'editor' ? ', fail visual: laluan fail ada dalam teks' : ''}):\n"""\n${it.text.slice(0, 3000)}\n"""${it.media?.length ? `\nVisual terpasang pada draf ini: ${it.media.join(', ')}` : ''}`).join('\n');
 }
