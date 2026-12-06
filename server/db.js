@@ -49,6 +49,10 @@ export function openDb(file) {
   if (!cols.includes('root_id')) db.exec('ALTER TABLE tasks ADD COLUMN root_id INTEGER');
   // Jenis tulisan untuk langkah Writer (formats.js).
   if (!db.prepare('PRAGMA table_info(steps)').all().some(c => c.name === 'format')) db.exec('ALTER TABLE steps ADD COLUMN format TEXT');
+  // Versi Writer (JSON) dan versi yang dipilih pemilik.
+  const scols = db.prepare('PRAGMA table_info(steps)').all().map(c => c.name);
+  if (!scols.includes('variants')) db.exec('ALTER TABLE steps ADD COLUMN variants TEXT');
+  if (!scols.includes('chosen')) db.exec('ALTER TABLE steps ADD COLUMN chosen INTEGER');
   // Tugasan yang tergantung masa server mati: tandakan gagal supaya tidak kekal "running".
   db.exec(`UPDATE tasks SET status='error', error='Server dimulakan semula semasa tugasan berjalan' WHERE status IN ('queued','planning','running','reviewing');
            UPDATE steps SET status='error', error='Server dimulakan semula' WHERE status IN ('queued','running');`);
@@ -64,6 +68,8 @@ export function makeStore(db) {
     savePlan: db.prepare("UPDATE tasks SET plan=?, updated_at=datetime('now') WHERE id=?"),
     byStatus: db.prepare('SELECT * FROM tasks WHERE status=? ORDER BY id'),
     listTasks: db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT ?'),
+    setVariants: db.prepare('UPDATE steps SET variants=? WHERE task_id=? AND seq=?'),
+    chooseStep: db.prepare('UPDATE steps SET output=?, chosen=? WHERE task_id=? AND seq=?'),
     insStep: db.prepare('INSERT INTO steps (task_id, seq, agent, task, format) VALUES (?,?,?,?,?)'),
     startStep: db.prepare("UPDATE steps SET status='running', started_at=datetime('now') WHERE id=?"),
     endStep: db.prepare("UPDATE steps SET status=?, output=?, error=?, finished_at=datetime('now') WHERE id=?"),
@@ -103,6 +109,8 @@ export function makeStore(db) {
     savePlan: (id, plan) => q.savePlan.run(JSON.stringify(plan), id),
     tasksByStatus: status => q.byStatus.all(status).map(t => ({ ...t, steps: q.stepsOf.all(t.id) })),
     tasks: (limit = 50) => q.listTasks.all(limit).map(t => ({ ...t, steps: q.stepsOf.all(t.id) })),
+    setVariants: (taskId, seq, variants) => q.setVariants.run(JSON.stringify(variants), taskId, seq),
+    chooseStep: (taskId, seq, output, chosen) => q.chooseStep.run(output, chosen, taskId, seq),
     addStep: (taskId, seq, agent, task, format = null) => Number(q.insStep.run(taskId, seq, agent, task, format || null).lastInsertRowid),
     startStep: id => q.startStep.run(id),
     endStep: (id, status, { output = null, error = null } = {}) => q.endStep.run(status, output, error, id),

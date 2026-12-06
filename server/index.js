@@ -98,6 +98,11 @@ const server = createServer(async (req, res) => {
       }
       const rt = url.pathname.match(/^\/api\/tasks\/(\d+)\/retry$/);
       if (req.method === 'POST' && rt) return json(res, 200, { task: withFiles(office.retry(Number(rt[1]))) });
+      const ch = url.pathname.match(/^\/api\/tasks\/(\d+)\/choose$/);
+      if (req.method === 'POST' && ch) {
+        const { n } = await body(req);
+        return json(res, 200, { task: withFiles(office.choose(Number(ch[1]), n)) });
+      }
       const ap = url.pathname.match(/^\/api\/tasks\/(\d+)\/approve$/);
       if (req.method === 'POST' && ap) {
         const { approve, note } = await body(req);
@@ -124,6 +129,8 @@ function withFiles(t) {
     files: s.output ? extractFiles(s.output) : [],
     // Hasil Writer dipecah ikut bahagian (formats.js) supaya PWA boleh beri butang salin setiap bahagian.
     ...(s.agent === 'writer' && s.output ? { parts: structure(s.output, s.format) } : {}),
+    // Versi Writer: setiap versi dipecah ikut bahagian juga.
+    variants: s.variants ? JSON.parse(s.variants).map(v => ({ text: v, parts: structure(v, s.format) })) : null,
   })) };
 }
 

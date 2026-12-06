@@ -192,6 +192,17 @@ Writer tulis hasil dalam bahagian berlabel (contoh `CAPTION:` dan `HASHTAG:`). S
 - **Susulan**: hasil terakhir Writer disimpan ikut jenis tulisan, jadi susulan pada caption tidak bercampur dengan broadcast.
 - API `GET /api/tasks`: langkah Writer ada `parts: { sections: [{label, text}], ready }`, atau `null` kalau tiada label.
 
+### Beberapa versi
+
+Dalam Tetapan Writer, **Bilangan versi** boleh jadi 1 (default), 2 atau 3.
+
+- Bila 2 atau 3, Writer tulis beberapa versi (hook atau sudut berbeza), setiap satu bermula dengan `=== VERSI n ===`.
+- Tugasan berhenti dengan status **Tunggu kau**. PWA tunjuk setiap versi dengan butang **Pilih versi n**. WhatsApp hantar semua versi; balas **pilih 2** (atau **pilih 12 2** untuk tugasan #12, atau balas mesej versi itu).
+- Versi yang dipilih jadi hasil Writer dan dihantar kepada agent seterusnya. Kalau agent itu perlu kelulusan, kelulusan diminta selepas pilihan.
+- Kalau Writer tidak ikut penanda versi, hasilnya dianggap satu versi dan tugasan terus berjalan.
+- Pembetulan dari semakan CEO minta satu versi sahaja.
+- API: `POST /api/tasks/:id/choose` dengan `{"n": 2}`. Langkah Writer ada `variants: [{text, parts}]` dan `chosen`.
+
 ## WhatsApp CEO
 
 Beri arahan kepada CEO melalui WhatsApp bila berada di luar rumah. Server Ai Office login sebagai **peranti terpaut** kepada satu nombor WhatsApp bot, sama macam WhatsApp Web, menggunakan pustaka [Baileys](https://github.com/WhiskeySockets/Baileys).
