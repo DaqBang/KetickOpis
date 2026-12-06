@@ -10,7 +10,8 @@ import { runAgent } from './openclaw.js';
 import { extractFiles, resolveAllowed, saveToShared } from './files.js';
 import { loadSettings, saveSettings, DEFAULTS, COMPANY_FIELDS, PROMPT_MAX } from './settings.js';
 import { createWhatsApp, saveWaSettings } from './whatsapp.js';
-import { structure } from './formats.js';
+import { structure, FORMATS } from './formats.js';
+import { STATUSES } from './library.js';
 import { loadWriter, saveWriter, WRITER_DEFAULTS, WRITER_FIELDS, WRITER_PROMPT_MAX, LANGS, EMOJIS } from './writer.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -79,6 +80,23 @@ const server = createServer(async (req, res) => {
       }
       if (req.method === 'PUT' && url.pathname === '/api/writer') {
         return json(res, 200, { writer: saveWriter(store, await body(req, 40000)) });
+      }
+      // Pustaka tulisan dan kalendar kandungan.
+      if (req.method === 'GET' && url.pathname === '/api/library') {
+        const p = url.searchParams;
+        return json(res, 200, {
+          items: store.lib.list({ q: p.get('q') || '', format: p.get('format') || '', starred: p.get('starred') === '1', kalendar: p.get('kalendar') === '1' }),
+          formats: Object.fromEntries(Object.entries(FORMATS).map(([k, f]) => [k, f.name])), statuses: STATUSES,
+        });
+      }
+      const lb = url.pathname.match(/^\/api\/library\/(\d+)$/);
+      if (lb && req.method === 'PATCH') {
+        try { return json(res, 200, { item: store.lib.update(Number(lb[1]), await body(req, 40000)) }); }
+        catch (e) { return json(res, e.code === 404 ? 404 : 400, { error: e.message }); }
+      }
+      if (lb && req.method === 'DELETE') {
+        try { store.lib.remove(Number(lb[1])); return json(res, 200, { ok: true }); }
+        catch (e) { return json(res, e.code === 404 ? 404 : 400, { error: e.message }); }
       }
       if (req.method === 'GET' && url.pathname === '/api/whatsapp') return json(res, 200, wa.status());
       if (req.method === 'PUT' && url.pathname === '/api/whatsapp') {

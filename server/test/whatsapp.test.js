@@ -330,3 +330,16 @@ test('versi Writer: bot hantar semua versi, pemilik balas pilih 2', async () => 
   assert.match(sock.sent.at(-1).c.text, /Tulis nombor versi/);
   assert.equal(store.tasks().length, 1);
 });
+
+test('arahan pustaka dan kalendar tidak cipta tugasan', async () => {
+  const { store, sock } = await setup();
+  const { today, addDays } = await import('../library.js');
+  store.lib.add({ format: 'caption_fb', text: 'Promosi CCTV raya' });
+  store.lib.add({ format: 'kalendar', platform: 'Facebook', tarikh: addDays(today(), 1), visual: 'kedai', text: 'Post esok' });
+  const say = async t => { sock.ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom('60123456789@s.whatsapp.net', t)] }); await tick(); return sock.sent.at(-1).c.text; };
+  assert.match(await say('pustaka'), /📚 \*Pustaka\*[^]*#2[^]*#1[^]*pustaka #2/);
+  assert.match(await say('pustaka raya'), /\*#1\* Caption Facebook\nPromosi CCTV raya/);
+  assert.doesNotMatch(await say('pustaka raya'), /Post esok/);
+  assert.match(await say('kalendar'), /Kalendar 7 hari[^]*Facebook \(#2\)\nPost esok\n_Visual: kedai_/);
+  assert.equal(store.tasks().length, 0);
+});

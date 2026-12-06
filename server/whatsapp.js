@@ -3,7 +3,7 @@
 // Bila tugasan siap, Laporan CEO, hasil akhir dan fail dihantar balik kepada pemilik.
 import { rmSync, mkdirSync } from 'node:fs';
 import { extractFiles, resolveAllowed } from './files.js';
-import { structure, stepKey, keyName } from './formats.js';
+import { structure, stepKey, keyName, FORMATS } from './formats.js';
 
 export const DEFAULT_WA = { enabled: false, owner: '' };
 const MAX_FILES = 6;
@@ -40,7 +40,7 @@ export function saveWaSettings(store, input = {}) {
 }
 
 const clip = (t, n) => (t.length > n ? t.slice(0, n) + '\n[...]' : t);
-const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer (atau *pilih 12 2*)\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
+const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari)\n*kalendar*: post 7 hari akan datang\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
 const NAMES = { writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster', ceo: 'CEO' };
 const DECIDE_RE = /^(lulus|tolak)\b\s*#?(\d+)?\s*([\s\S]*)$/i;
 
@@ -160,6 +160,18 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
         replyTo.set(id, replyTo.get(id) || jid);
         return send(jid, { text: `👍 Versi ${pk[2]} dipilih untuk tugasan #${id}. Pasukan sambung kerja.` });
       } catch (e) { return send(jid, { text: e.message }); }
+    }
+    const pu = text.match(/^pustaka(?:\s+([\s\S]+))?$/i);
+    if (pu) {
+      const items = store.lib.list({ q: pu[1]?.trim() || '', limit: 5 });
+      if (!items.length) return send(jid, { text: pu[1] ? `Tiada tulisan dalam pustaka dengan "${clip(pu[1], 40)}".` : 'Pustaka masih kosong. Tulisan Writer disimpan bila tugasan siap.' });
+      return send(jid, { text: `📚 *Pustaka*${pu[1] ? ` "${clip(pu[1], 40)}"` : ''}\n\n` + items.map(it => `*#${it.id}* ${FORMATS[it.format]?.name || 'Tulisan'}${it.starred ? ' ⭐' : ''}\n${clip(it.text, 300)}`).join('\n\n')
+        + '\n\n_Guna semula: hantar arahan dengan *pustaka #id*, contoh "Tulis versi raya dari pustaka #' + items[0].id + '"._' });
+    }
+    if (/^kalendar$/i.test(text)) {
+      const items = store.lib.upcoming(7);
+      if (!items.length) return send(jid, { text: 'Tiada post draf untuk 7 hari akan datang. Cuba: "Buat kalendar kandungan minggu depan".' });
+      return send(jid, { text: '🗓️ *Kalendar 7 hari*\n\n' + items.map(it => `*${it.tarikh}*${it.platform ? ' · ' + it.platform : ''} (#${it.id})\n${clip(it.text, 400)}${it.visual ? '\n_Visual: ' + clip(it.visual, 150) + '_' : ''}`).join('\n\n') });
     }
     if (/^pilih\b/i.test(text)) return send(jid, { text: 'Tulis nombor versi, contoh *pilih 2*, atau *pilih 12 2* untuk tugasan #12.' });
     const c = text.match(/^cuba(?:\s+semula)?\s*#?(\d+)?\s*$/i);
