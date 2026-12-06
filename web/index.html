@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0d4f57">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>Ai Office</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
@@ -42,7 +44,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
     <p>Beri arahan kepada CEO. Dia rancang dan agihkan kepada pasukan.</p>
   </div>
   <div class="stat" aria-live="polite">
-    <span class="pill conn" id="conn">Menyambung…</span>
+    <span class="pill conn" id="conn">Menyambung…</span><button class="inst" id="inst" type="button">Pasang di skrin utama</button>
     <span class="pill"><b id="sWork">0</b> bekerja</span>
     <span class="pill"><b id="sDone">0</b> langkah siap</span>
   </div>
@@ -74,7 +76,15 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .pap{position:absolute;width:14px;height:18px;background:#fff;border:2px solid #cfd6d8;border-radius:2px;right:-6px;top:30px;display:none}
 .ag.carry .pap{display:block}
 </style>
+<style>
+.down{display:none;background:#fff4d6;color:#5a4300;border:1px solid #f0d58a;border-radius:14px;padding:12px 16px;margin:0 0 14px;font-weight:600}
+.down.on{display:block}.down small{display:block;font-weight:400;margin-top:2px}
+.inst{display:none;margin-left:8px;border:0;border-radius:99px;background:var(--wall);color:#fff;padding:4px 12px;font-size:14px;min-height:32px}
+.inst.on{display:inline-block}
+</style>
 <main class="wrap">
+  <div class="down" id="down" role="status">Ai Office belum hidup.
+    <small>Buka app OpenClaw dan biarkan satu sesi terminal terbuka. Halaman ini akan bersambung sendiri bila server sedia.</small></div>
   <div class="box"><div class="scene" id="scene"></div></div>
 </main>
 
@@ -299,8 +309,11 @@ let es;
 function connect() {
   es?.close();
   es = new EventSource('/api/stream' + (TOKEN ? '?token=' + encodeURIComponent(TOKEN) : ''));
-  es.onopen = () => { $('conn').textContent = 'Bersambung'; $('conn').classList.add('on'); load(); };
-  es.onerror = () => { $('conn').textContent = 'Terputus, cuba semula…'; $('conn').classList.remove('on'); };
+  es.onopen = () => { $('conn').textContent = 'Bersambung'; $('conn').classList.add('on'); $('down').classList.remove('on'); load(); };
+  es.onerror = () => {
+    $('conn').textContent = 'Terputus, cuba semula…'; $('conn').classList.remove('on'); $('down').classList.add('on');
+    if (es.readyState === 2) setTimeout(connect, 5000); // pelayar berhenti cuba: sambung semula sendiri
+  };
   es.onmessage = m => { try { onEvent(JSON.parse(m.data)); } catch {} };
 }
 async function load() {
@@ -313,7 +326,9 @@ async function load() {
     for (const e of ev.events.reverse()) { const d = describe(e); if (d) log(d[0], d[1], e.at); }
     $('msg').textContent = '';
   } catch (err) {
-    $('msg').textContent = /Token/.test(err.message) ? 'Token salah. Buka semula dengan ?token=… yang betul.' : 'Tak dapat baca data: ' + err.message;
+    if (/Token/.test(err.message)) $('msg').textContent = 'Token salah. Buka semula dengan ?token=… yang betul.';
+    else if (err instanceof TypeError) $('down').classList.add('on');
+    else $('msg').textContent = 'Tak dapat baca data: ' + err.message;
   }
 }
 
@@ -340,6 +355,13 @@ setInterval(() => {
   const p = idle[Math.floor(Math.random() * idle.length)];
   act(p, async () => { await go(p, 850 + Math.random() * 60, 200 + Math.random() * 30); say(p, 'Kopi dulu ☕'); await wait(3000); await home(p); });
 }, 9000);
+
+// PWA: simpan rangka supaya ikon terbuka walaupun server mati, dan tawar butang pasang.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+let installEv = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; $('inst').classList.add('on'); });
+$('inst').addEventListener('click', async () => { if (!installEv) return; installEv.prompt(); await installEv.userChoice.catch(() => {}); installEv = null; $('inst').classList.remove('on'); });
+addEventListener('appinstalled', () => $('inst').classList.remove('on'));
 
 connect();
 }
