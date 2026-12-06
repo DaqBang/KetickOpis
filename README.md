@@ -64,6 +64,25 @@ bash office.sh update    # ambil kod terbaru (server/data/ tidak disentuh)
 
 Log disimpan dalam `~/.aioffice/`.
 
+### Guna harian tanpa taip arahan
+
+Buat sekali sahaja:
+
+1. Hidupkan autostart:
+   ```sh
+   cd ~/KetickOpis-main
+   bash office.sh autostart on
+   ```
+   Selepas ini, setiap kali sesi terminal dalam app OpenClaw dibuka, gateway dan server dihidupkan sendiri di belakang. Untuk buang, jalankan `bash office.sh autostart off`.
+2. Pasang PWA: buka `http://127.0.0.1:3000` dalam Chrome, kemudian tekan butang **Pasang di skrin utama**, atau pilih menu ⋮ dan **Add to Home screen**.
+
+Selepas itu, guna harian jadi macam ni:
+
+1. Buka app OpenClaw. Satu sesi terminal sudah cukup.
+2. Tekan ikon **Ai Office** di skrin utama.
+
+Kalau server belum sedia, PWA akan tunjuk mesej "Ai Office belum hidup" dan bersambung sendiri sebaik sahaja server hidup.
+
 Kalau `git` ada, cara ini lebih mudah: `git clone https://github.com/DaqBang/KetickOpis` sekali sahaja, dan selepas itu `git pull`.
 
 ### Buka dari telefon dalam WiFi yang sama

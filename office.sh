@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Ai Office: hidupkan, hentikan dan semak gateway OpenClaw + server dengan satu arahan.
-#   bash office.sh start | stop | restart | status | logs | update
+#   bash office.sh start | stop | restart | status | logs | update | autostart on|off
 set -u
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -70,6 +70,25 @@ case "${1:-start}" in
     command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock
     ;;
   restart) bash "$0" stop; sleep 2; bash "$0" start ;;
+  autostart)
+    # Tambah/buang satu blok dalam ~/.bashrc: setiap kali sesi terminal app OpenClaw dibuka,
+    # gateway dan server dihidupkan di belakang (hanya yang mati).
+    RC="$HOME/.bashrc"; touch "$RC"
+    sed -i '/# >>> ai-office >>>/,/# <<< ai-office <<</d' "$RC"
+    case "${2:-on}" in
+      on)
+        cat >>"$RC" <<EOF
+# >>> ai-office >>>
+( bash "$ROOT/office.sh" start >>"$RUN/autostart.log" 2>&1 & )
+# <<< ai-office <<<
+EOF
+        echo "Autostart HIDUP. Setiap sesi terminal baru akan hidupkan gateway dan server."
+        echo "Buang dengan: bash office.sh autostart off"
+        ;;
+      off) echo "Autostart DIMATIKAN." ;;
+      *) echo "Guna: bash office.sh autostart on|off"; exit 1 ;;
+    esac
+    ;;
   update)
     # Ambil kod terbaru dari GitHub ke folder ini. server/data/ (pangkalan data) tidak disentuh.
     echo "Memuat turun kod terbaru..."
@@ -83,5 +102,5 @@ case "${1:-start}" in
       tail -n 25 "$RUN/$n.log" 2>/dev/null || echo "(tiada log)"
     done
     ;;
-  *) echo "Guna: bash office.sh start|stop|restart|status|logs|update"; exit 1 ;;
+  *) echo "Guna: bash office.sh start|stop|restart|status|logs|update|autostart"; exit 1 ;;
 esac
