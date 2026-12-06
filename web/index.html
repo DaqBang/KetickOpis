@@ -138,6 +138,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .fup textarea{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);color:var(--ink);font-size:15px;min-height:44px;resize:vertical}
 .fup button{min-height:44px;border:0;border-radius:10px;background:var(--wall);color:#fff;font-weight:700;padding:0 14px}
 .par{color:var(--acc);font-weight:700}
+.fmt{font:600 12px/1 inherit;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 8px;margin-left:6px;vertical-align:middle;white-space:nowrap}
 .sum{margin:0;border-left:4px solid var(--acc);background:var(--bg);border-radius:0 10px 10px 0;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .sum b{display:block;font-family:Fredoka,Nunito,sans-serif;font-weight:600;color:var(--acc);margin-bottom:2px}
 .stp{border-top:1px solid var(--line);padding-top:10px}
@@ -394,6 +395,8 @@ const LOOK = {
   marketer: { c: '#2f8f6b', h: '#7a4a1f', d: [440, 490] },
   blaster: { c: '#d99a1e', h: '#3b2a1a', d: [640, 490] },
 };
+// Jenis tulisan Writer (server/formats.js).
+const FMT = { caption_fb: 'Caption FB', caption_ig: 'Caption IG', caption_tiktok: 'Caption TikTok', iklan: 'Iklan', skrip_video: 'Skrip video', broadcast_wa: 'Broadcast WA', artikel: 'Artikel', umum: 'Umum' };
 const NAME = { ceo: 'CEO', writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster', system: 'Sistem' };
 const P = {};
 const sc = $('scene');
@@ -513,7 +516,7 @@ function taskHtml(t, open) {
       ${t.summary ? `<p class="sum"><b>Laporan CEO</b>${esc(t.summary)}</p>` : ''}
       ${t.reply ? `<p class="reply">CEO: ${esc(t.reply)}</p>` : ''}
       ${t.status === 'error' ? `<p class="err">${esc(t.error || 'Gagal')}</p><button type="button" class="rty" data-retry="${t.id}">🔁 Cuba semula</button>` : ''}
-      ${(t.steps || []).map(s => `<div class="stp"><h3><span style="color:${LOOK[s.agent]?.c || 'inherit'}">${esc(NAME[s.agent] || s.agent)}</span><span class="st ${esc(s.status)}">${STL[s.status] || esc(s.status)}</span></h3>
+      ${(t.steps || []).map(s => `<div class="stp"><h3><span style="color:${LOOK[s.agent]?.c || 'inherit'}">${esc(NAME[s.agent] || s.agent)}${s.format && FMT[s.format] ? ` <span class="fmt">${esc(FMT[s.format])}</span>` : ''}</span><span class="st ${esc(s.status)}">${STL[s.status] || esc(s.status)}</span></h3>
         <p class="tk">${esc(s.task)}</p>
         ${filesHtml(s.files)}
         ${s.output ? `<pre class="out">${esc(s.output)}</pre><button type="button" class="cp" data-copy="${t.id}:${s.seq}">Salin hasil</button>` : ''}

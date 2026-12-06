@@ -3,6 +3,7 @@ import { AGENTS, WORKERS, ceoPrompt, workerPrompt, reviewPrompt, redoPrompt, fal
 import { pickJsonObject } from './openclaw.js';
 import { loadSettings } from './settings.js';
 import { classify } from './recovery.js';
+import { detectFormat, validFormat } from './formats.js';
 
 // Pejabat: satu barisan tugasan. CEO rancang, kemudian agent bekerja ikut urutan.
 // `retryDelays`: jarak antara cubaan (ms). Ralat had penggunaan tunggu 4 kali lebih lama.
@@ -91,7 +92,7 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
         setAgent('ceo', 'working', id, 'Merancang tugasan');
         const p = await planWith(id, instruction, settings, sk, ctx);
         setAgent('ceo', 'idle');
-        plan = { steps: p.steps.map(s => ({ agent: s.agent, task: s.task })) };
+        plan = { steps: p.steps.map(s => ({ agent: s.agent, task: s.task, ...(s.format ? { format: s.format } : {}) })) };
         store.savePlan(id, plan);
         store.setTask(id, 'running', { reply: p.reply });
         emit('task', { taskId: id, status: 'running', reply: p.reply, agents: plan.steps.map(s => s.agent) });
@@ -112,7 +113,7 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
         }
         const input = inputFor(plan, i);
         const task = s.note ? `${s.task}\nCatatan pemilik semasa lulus: ${s.note}` : s.task;
-        s.output = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task }, instruction, input, settings, ctx?.latest[s.agent]), input?.agent || 'ceo', sk);
+        s.output = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task }, instruction, input, settings, ctx?.latest[s.agent]), input?.agent || 'ceo', sk, s.format);
         store.savePlan(id, plan);
       }
 
@@ -131,7 +132,7 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
           for (const fix of redo) {
             const s = results[fix.index];
             s.output = await runStep(id, ++seq, s.agent, 'Pembetulan: ' + fix.feedback,
-              redoPrompt(s, instruction, inputFor(plan, idx[fix.index]), fix.feedback, settings), 'ceo', sk);
+              redoPrompt(s, instruction, inputFor(plan, idx[fix.index]), fix.feedback, settings), 'ceo', sk, s.format);
             store.savePlan(id, plan);
           }
         }
@@ -171,7 +172,7 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
     if (note) s.note = note;
     if (!approve) {
       const seq = t.steps.reduce((n, x) => Math.max(n, x.seq), 0) + 1;
-      const sid = store.addStep(t.id, seq, s.agent, s.task);
+      const sid = store.addStep(t.id, seq, s.agent, s.task, s.format);
       store.endStep(sid, 'rejected', { error: 'Ditolak oleh pemilik' + (note ? ': ' + note : '') });
     }
     store.savePlan(t.id, plan);
@@ -194,11 +195,11 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
     return { history, latest };
   }
 
-  async function runStep(id, seq, agent, task, prompt, from, sk = `task-${id}`) {
-    const sid = store.addStep(id, seq, agent, task);
+  async function runStep(id, seq, agent, task, prompt, from, sk = `task-${id}`, format = null) {
+    const sid = store.addStep(id, seq, agent, task, format);
     store.startStep(sid);
     setAgent(agent, 'working', id, task);
-    emit('step', { taskId: id, seq, agent, status: 'running', task, from });
+    emit('step', { taskId: id, seq, agent, status: 'running', task, from, format });
     try {
       const { text } = await runAgent(agent, prompt, { sessionKey: sk }, { taskId: id });
       store.endStep(sid, 'done', { output: text });
@@ -235,20 +236,27 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
     }
   }
 
+  // Langkah writer sentiasa ada jenis tulisan: pilihan CEO, atau teka dari tugasan dan arahan.
+  const withFormat = instruction => s => {
+    if (s.agent !== 'writer') { const { format, ...rest } = s; return rest; }
+    return { ...s, format: validFormat(s.format) || detectFormat(s.task, instruction) };
+  };
+
   async function planWith(id, instruction, settings, sk = `task-${id}`, ctx = null) {
     const { text } = await runAgent('ceo', ceoPrompt(instruction, settings, ctx), { sessionKey: sk }, { taskId: id });
     const obj = pickJsonObject(text);
     if (obj && Array.isArray(obj.steps)) {
       const steps = obj.steps
         .filter(s => s && WORKERS.includes(String(s.agent).toLowerCase()) && s.task)
-        .map(s => ({ agent: String(s.agent).toLowerCase(), task: String(s.task) }))
-        .slice(0, 8);
+        .map(s => ({ agent: String(s.agent).toLowerCase(), task: String(s.task), format: s.format }))
+        .slice(0, 8)
+        .map(withFormat(instruction));
       return { reply: String(obj.reply || 'Baik, saya uruskan.'), steps };
     }
     // CEO tidak balas JSON: guna kata kunci, dan simpan jawapan CEO sebagai balasan.
     return {
       reply: text.slice(0, 1000) || 'Baik, saya uruskan.',
-      steps: fallbackPlan(instruction).map(agent => ({ agent, task: instruction })),
+      steps: fallbackPlan(instruction).map(agent => ({ agent, task: instruction })).map(withFormat(instruction)),
     };
   }
 
