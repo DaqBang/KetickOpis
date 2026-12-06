@@ -1,4 +1,5 @@
 import { DEFAULTS, companyText } from './settings.js';
+import { writerBlock, checkWriting } from './writer.js';
 
 // Senarai agent Ai Office. `id` mesti sama dengan id agent dalam OpenClaw
 // (`openclaw agents list`).
@@ -54,7 +55,8 @@ Kalau arahan tidak perlukan pasukan, beri "steps": [].`;
 }
 
 export function workerPrompt(step, instruction, previous, settings, prior) {
-  let p = `${companyBlock(settings)}Arahan asal pemilik: "${instruction}"\n\nTugasan kau: ${step.task}`;
+  const style = step.agent === 'writer' ? writerBlock(settings?.writer || DEFAULTS.writer) : '';
+  let p = `${style}${companyBlock(settings)}Arahan asal pemilik: "${instruction}"\n\nTugasan kau: ${step.task}`;
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
   p += '\n\nBalas dengan hasil kerja kau sahaja, dalam Bahasa Malaysia kecuali diminta lain.';
@@ -63,6 +65,19 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
 }
 
 const clip = (t, n = 4000) => (t.length > n ? t.slice(0, n) + '\n[... dipotong]' : t);
+
+// Semakan automatik hasil Writer ikut Tetapan Writer, untuk dibaca CEO semasa semakan.
+function writerCheck(results, settings) {
+  const w = settings?.writer || DEFAULTS.writer;
+  const notes = [];
+  results.forEach((r, i) => {
+    if (r.agent !== 'writer') return;
+    const { banned, missing } = checkWriting(r.output, w);
+    if (banned.length) notes.push(`- Langkah ${i + 1}: ada perkataan LARANGAN: ${banned.join(', ')}. Minta Writer buang.`);
+    if (missing.length) notes.push(`- Langkah ${i + 1}: tiada perkataan wajib: ${missing.join(', ')} (minta tambah hanya kalau sesuai dengan tugasan).`);
+  });
+  return notes.length ? `Semakan automatik gaya Writer:\n${notes.join('\n')}\n\n` : '';
+}
 
 // Semakan CEO selepas semua langkah siap. Bahagian format JSON tetap, tidak boleh diedit.
 export function reviewPrompt(instruction, results, settings = DEFAULTS, canRedo = true, rejected = [], ctx = null) {
@@ -78,7 +93,7 @@ Hasil kerja pasukan:
 
 ${work}
 
-${rejected.length ? 'Langkah yang DITOLAK oleh pemilik (tidak dijalankan):\n' + rejected.map(r => `- ${r.agent}: ${r.task}${r.note ? ' (sebab: ' + r.note + ')' : ''}`).join('\n') + '\n\n' : ''}`;
+${writerCheck(results, settings)}${rejected.length ? 'Langkah yang DITOLAK oleh pemilik (tidak dijalankan):\n' + rejected.map(r => `- ${r.agent}: ${r.task}${r.note ? ' (sebab: ' + r.note + ')' : ''}`).join('\n') + '\n\n' : ''}`;
   p += canRedo
     ? `Balas HANYA dengan JSON, tanpa teks lain, ikut bentuk ini:
 {"summary":"laporan ringkas kepada pemilik dalam Bahasa Malaysia","redo":[{"step":1,"feedback":"apa yang perlu dibaiki, dengan jelas"}]}

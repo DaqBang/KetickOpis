@@ -2,6 +2,8 @@
 // Format jawapan JSON CEO TIDAK termasuk dalam prompt yang boleh diedit: server tambah sendiri,
 // supaya pelan CEO tetap boleh dibaca walaupun prompt ditukar.
 
+import { loadWriter, WRITER_DEFAULTS } from './writer.js';
+
 export const COMPANY_FIELDS = [
   { key: 'nama', label: 'Nama syarikat', max: 200 },
   { key: 'perniagaan', label: 'Perniagaan', max: 1500 },
@@ -37,6 +39,8 @@ export const DEFAULTS = {
   approval: { agents: ['marketer', 'blaster'] },
   // Cuba semula automatik bila agent gagal kerana ralat sementara (gateway, timeout, had penggunaan).
   recovery: { retries: 2 },
+  // Tetapan Writer disimpan berasingan (writer.js), disertakan di sini supaya agents.js boleh guna.
+  writer: WRITER_DEFAULTS,
 };
 export const MAX_RETRIES = 3;
 export const APPROVABLE = ['writer', 'editor', 'marketer', 'blaster'];
@@ -54,6 +58,7 @@ export function loadSettings(store) {
     },
     approval: { agents: Array.isArray(saved.approval?.agents) ? saved.approval.agents.filter(a => APPROVABLE.includes(a)) : DEFAULTS.approval.agents },
     recovery: { retries: Number.isInteger(saved.recovery?.retries) ? saved.recovery.retries : DEFAULTS.recovery.retries },
+    writer: loadWriter(store),
   };
 }
 
