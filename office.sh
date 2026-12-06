@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Ai Office: hidupkan, hentikan dan semak gateway OpenClaw + server dengan satu arahan.
+#   bash office.sh start | stop | restart | status | logs | update
+set -u
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+RUN="$HOME/.aioffice"
+mkdir -p "$RUN"
+GW_PORT="${GW_PORT:-18789}"
+PORT="${PORT:-3000}"
+OPENCLAW_BIN="${OPENCLAW_BIN:-openclaw}"
+export PORT OPENCLAW_BIN
+
+port_open() {
+  node -e "require('net').connect($1,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))" 2>/dev/null
+}
+wait_port() { # port saat
+  for _ in $(seq 1 "$2"); do port_open "$1" && return 0; sleep 1; done
+  return 1
+}
+spawn() { # nama arahan...
+  local name="$1"; shift
+  if command -v nohup >/dev/null 2>&1; then
+    nohup "$@" >>"$RUN/$name.log" 2>&1 &
+  else
+    "$@" >>"$RUN/$name.log" 2>&1 &
+  fi
+  echo $! >"$RUN/$name.pid"
+}
+stop_one() {
+  local f="$RUN/$1.pid"
+  if [ -f "$f" ] && kill -0 "$(cat "$f")" 2>/dev/null; then
+    kill "$(cat "$f")" && echo "  $1 dihentikan"
+  else
+    echo "  $1 tidak dijalankan oleh skrip ini"
+  fi
+  rm -f "$f"
+}
+status() {
+  if port_open "$GW_PORT"; then echo "  Gateway : hidup (port $GW_PORT)"; else echo "  Gateway : MATI"; fi
+  if port_open "$PORT"; then echo "  Server  : hidup  http://127.0.0.1:$PORT"; else echo "  Server  : MATI"; fi
+}
+
+case "${1:-start}" in
+  start)
+    command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
+    if port_open "$GW_PORT"; then
+      echo "Gateway sudah hidup."
+    else
+      echo "Menghidupkan gateway OpenClaw..."
+      spawn gateway "$OPENCLAW_BIN" gateway
+      if ! wait_port "$GW_PORT" 90; then
+        echo "Gateway tidak hidup dalam 90 saat. Lihat: bash office.sh logs"; exit 1
+      fi
+    fi
+    if port_open "$PORT"; then
+      echo "Server sudah hidup."
+    else
+      echo "Menghidupkan server Ai Office..."
+      (cd "$ROOT/server" && spawn server node index.js)
+      if ! wait_port "$PORT" 20; then
+        echo "Server tidak hidup. Lihat: bash office.sh logs"; exit 1
+      fi
+    fi
+    echo; status
+    echo; echo "Buka http://127.0.0.1:$PORT dalam pelayar."
+    ;;
+  stop)
+    stop_one server; stop_one gateway
+    command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock
+    ;;
+  restart) bash "$0" stop; sleep 2; bash "$0" start ;;
+  update)
+    # Ambil kod terbaru dari GitHub ke folder ini. server/data/ (pangkalan data) tidak disentuh.
+    echo "Memuat turun kod terbaru..."
+    curl -fsSL https://github.com/DaqBang/KetickOpis/archive/refs/heads/main.tar.gz | tar xz -C "$ROOT" --strip-components=1 \
+      && echo "Siap. Jalankan: bash office.sh restart" || { echo "Gagal muat turun."; exit 1; }
+    ;;
+  status) status ;;
+  logs)
+    for n in gateway server; do
+      echo "===== $n ($RUN/$n.log) ====="
+      tail -n 25 "$RUN/$n.log" 2>/dev/null || echo "(tiada log)"
+    done
+    ;;
+  *) echo "Guna: bash office.sh start|stop|restart|status|logs|update"; exit 1 ;;
+esac
