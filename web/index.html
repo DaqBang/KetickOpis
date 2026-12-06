@@ -487,21 +487,34 @@ function setCount() {
   $('setCnt').textContent = n + ' / ' + setMax;
   $('setCnt').classList.toggle('over', n > setMax);
 }
+// Ruangan dilukis terus, walaupun server belum jawab, supaya borang tidak kosong.
+const FIELDS = [['nama','Nama syarikat',200],['perniagaan','Perniagaan',1500],['produk','Produk, pakej dan harga',3000],['kawasan','Kawasan servis',500],['hubungi','Cara hubungi',500],['sasaran','Pelanggan sasaran',1000],['gaya','Gaya bahasa',1000],['nota','Nota lain',3000]];
+function drawFields(company = {}) {
+  $('setFields').innerHTML = FIELDS.map(([k, label, max]) => `<div class="fld"><label for="sf-${k}">${esc(label)}</label>${
+    LONG.has(k)
+      ? `<textarea id="sf-${k}" data-k="${k}" maxlength="${max}" rows="${k === 'produk' ? 5 : 3}" placeholder="${esc(HINT[k] || '')}">${esc(company[k] || '')}</textarea>`
+      : `<input id="sf-${k}" data-k="${k}" maxlength="${max}" placeholder="${esc(HINT[k] || '')}" value="${esc(company[k] || '')}">`
+  }</div>`).join('');
+}
 async function openSettings() {
-  $('setMsg').textContent = 'Memuatkan…'; $('setMsg').classList.remove('bad');
+  const m = $('setMsg');
+  m.textContent = 'Memuatkan…'; m.classList.remove('bad');
+  drawFields(); setCount();
   $('setDlg').showModal();
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
   try {
-    const j = await api('/api/settings');
-    setDef = j.defaults; setMax = j.promptMax;
-    $('setFields').innerHTML = j.fields.map(f => `<div class="fld"><label for="sf-${f.key}">${esc(f.label)}</label>${
-      LONG.has(f.key)
-        ? `<textarea id="sf-${f.key}" data-k="${f.key}" maxlength="${f.max}" rows="${f.key === 'produk' ? 5 : 3}" placeholder="${esc(HINT[f.key] || '')}">${esc(j.settings.company[f.key])}</textarea>`
-        : `<input id="sf-${f.key}" data-k="${f.key}" maxlength="${f.max}" placeholder="${esc(HINT[f.key] || '')}" value="${esc(j.settings.company[f.key])}">`
-    }</div>`).join('');
+    const j = await api('/api/settings', { signal: ctl.signal });
+    setDef = j.defaults; setMax = j.promptMax || setMax;
+    drawFields(j.settings.company);
     $('setPrompt').value = j.settings.ceoPrompt;
     setCount(); setDirty = false;
-    $('setMsg').textContent = '';
-  } catch (err) { $('setMsg').textContent = 'Tak dapat baca tetapan: ' + err.message; $('setMsg').classList.add('bad'); }
+    m.textContent = '';
+  } catch (err) {
+    m.classList.add('bad');
+    m.textContent = err.name === 'AbortError' ? 'Server tidak menjawab. Semak: bash office.sh status'
+      : /Tiada laluan/.test(err.message) ? 'Server masih kod lama. Jalankan: bash office.sh restart'
+      : 'Tak dapat baca tetapan: ' + err.message;
+  } finally { clearTimeout(to); }
 }
 function closeSettings() {
   if (setDirty && !confirm('Perubahan belum disimpan. Tutup juga?')) return;
