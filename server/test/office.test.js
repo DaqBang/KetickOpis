@@ -17,8 +17,11 @@ test('CEO rancang, agent bekerja ikut urutan, hasil diteruskan', async () => {
   };
   const store = makeStore(openDb(':memory:'));
   const office = createOffice({ store, runAgent });
-  const done = waitFor(office, e => e.type === 'task' && e.status === 'done');
+  const waiting = waitFor(office, e => e.type === 'task' && e.status === 'awaiting');
   const t = office.submit('Buat kempen');
+  await waiting; // marketer perlu kelulusan
+  const done = waitFor(office, e => e.type === 'task' && e.status === 'done');
+  office.decide(t.id, true);
   await done;
   const task = store.task(t.id);
   assert.equal(task.status, 'done');
@@ -42,7 +45,7 @@ test('CEO balas bukan JSON: guna kata kunci', async () => {
 
 test('agent gagal: tugasan ditanda error, agent kembali idle', async () => {
   const runAgent = async agent => {
-    if (agent === 'ceo') return { text: '{"reply":"ok","steps":[{"agent":"blaster","task":"balas"}]}' };
+    if (agent === 'ceo') return { text: '{"reply":"ok","steps":[{"agent":"writer","task":"balas"}]}' };
     throw new Error('missing-provider-auth');
   };
   const store = makeStore(openDb(':memory:'));
@@ -53,7 +56,7 @@ test('agent gagal: tugasan ditanda error, agent kembali idle', async () => {
   const task = store.task(t.id);
   assert.equal(task.status, 'error');
   assert.match(task.error, /missing-provider-auth/);
-  assert.equal(office.agents().find(a => a.id === 'blaster').status, 'idle');
+  assert.equal(office.agents().find(a => a.id === 'writer').status, 'idle');
 });
 
 test('extractText baca pelbagai bentuk output', () => {

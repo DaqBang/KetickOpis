@@ -182,3 +182,34 @@ test('sambungan tutup semasa memasang: kod baharu diminta pada sambungan baharu'
   assert.equal(wa.status().code, 'ABCD-1234');
   await wa.stop();
 });
+
+test('kelulusan melalui WhatsApp: mesej diminta, lulus dengan catatan, laporan dihantar', async () => {
+  const ceo = ['{"reply":"ok","steps":[{"agent":"writer","task":"Tulis"},{"agent":"marketer","task":"Post FB"}]}', '{"summary":"Siap","redo":[]}'];
+  const calls = [];
+  const runAgent = async (agent, msg) => { calls.push({ agent, msg }); return { text: agent === 'ceo' ? ceo.shift() : 'hasil ' + agent }; };
+  const store = makeStore(openDb(':memory:'));
+  const office = createOffice({ store, runAgent });
+  saveWaSettings(store, { enabled: true, owner: '0123456789' });
+  const { lib, sockets } = fakeLib();
+  const wa = createWhatsApp({ office, store, authDir: mkdtempSync(join(tmpdir(), 'wa-')), loadLib: async () => lib, log: quiet });
+  await wa.start();
+  const sock = sockets[0];
+  sock.ev.emit('connection.update', { connection: 'open' });
+  const aw = new Promise(res => office.bus.on('event', e => { if (e.type === 'task' && e.status === 'awaiting') res(); }));
+  office.submit('Kempen'); // dari PWA
+  await aw; await tick();
+  const ask = sock.sent.find(m => /perlukan kelulusan/.test(m.c.text));
+  assert.ok(ask);
+  assert.equal(ask.jid, '60123456789@s.whatsapp.net');
+  assert.match(ask.c.text, /Marketer akan:\* Post FB/);
+  assert.match(ask.c.text, /hasil writer/);
+  const done = waitDone(office);
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom('60123456789@s.whatsapp.net', 'Lulus post pukul 8 malam')] });
+  await done; await tick();
+  assert.match(calls.find(c => c.agent === 'marketer').msg, /post pukul 8 malam/);
+  assert.ok(sock.sent.some(m => /diluluskan/.test(m.c.text)));
+  assert.ok(sock.sent.some(m => /✅ Tugasan #1 siap/.test(m.c.text)));
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom('60123456789@s.whatsapp.net', 'tolak')] });
+  await tick();
+  assert.match(sock.sent.at(-1).c.text, /Tiada tugasan yang menunggu/);
+});

@@ -38,42 +38,71 @@ export function createOffice({ store, runAgent }) {
     } finally { busy = false; }
   }
 
+  // Pelan disimpan dalam tasks.plan supaya tugasan yang menunggu kelulusan boleh disambung,
+  // walaupun server dihidupkan semula. Setiap langkah: { agent, task, output?, decision?, note? }.
+  const pending = s => s.output === undefined && s.decision !== 'rejected';
+  function inputFor(plan, i) {
+    for (let j = i - 1; j >= 0; j--) if (plan.steps[j].output !== undefined) return { agent: plan.steps[j].agent, output: plan.steps[j].output };
+    return null;
+  }
+
   async function runTask(id) {
-    const { instruction } = store.task(id);
+    const t = store.task(id);
+    const { instruction } = t;
     // Baca tetapan sekali bagi setiap tugasan: suntingan baharu terpakai pada tugasan seterusnya.
     const settings = loadSettings(store);
+    const gated = new Set(settings.approval.agents);
+    let seq = t.steps.reduce((n, s) => Math.max(n, s.seq), 0);
     try {
-      store.setTask(id, 'planning');
-      emit('task', { taskId: id, status: 'planning' });
-      setAgent('ceo', 'working', id, 'Merancang tugasan');
-      const plan = await planWith(id, instruction, settings);
-      setAgent('ceo', 'idle');
-      store.setTask(id, 'running', { reply: plan.reply });
-      emit('task', { taskId: id, status: 'running', reply: plan.reply, agents: plan.steps.map(s => s.agent) });
+      let plan = t.plan ? JSON.parse(t.plan) : null;
+      if (!plan) {
+        store.setTask(id, 'planning');
+        emit('task', { taskId: id, status: 'planning' });
+        setAgent('ceo', 'working', id, 'Merancang tugasan');
+        const p = await planWith(id, instruction, settings);
+        setAgent('ceo', 'idle');
+        plan = { steps: p.steps.map(s => ({ agent: s.agent, task: s.task })) };
+        store.savePlan(id, plan);
+        store.setTask(id, 'running', { reply: p.reply });
+        emit('task', { taskId: id, status: 'running', reply: p.reply, agents: plan.steps.map(s => s.agent) });
+      } else {
+        store.setTask(id, 'running');
+        emit('task', { taskId: id, status: 'running', resumed: true, agents: plan.steps.filter(pending).map(s => s.agent) });
+      }
 
-      // Jalankan setiap langkah ikut urutan. `inputs[i]` ialah hasil yang langkah i terima, untuk pembetulan nanti.
-      const results = [], inputs = [];
-      let previous = null, seq = 0;
-      for (const s of plan.steps) {
-        inputs.push(previous);
-        const text = await runStep(id, ++seq, s.agent, s.task, workerPrompt(s, instruction, previous, settings), previous?.agent || 'ceo');
-        previous = { agent: s.agent, output: text };
-        results.push({ ...s, output: text });
+      // Jalankan setiap langkah ikut urutan. Langkah untuk agent yang perlu kelulusan berhenti dulu.
+      for (let i = 0; i < plan.steps.length; i++) {
+        const s = plan.steps[i];
+        if (!pending(s)) continue;
+        if (gated.has(s.agent) && s.decision !== 'approved') {
+          store.setTask(id, 'awaiting');
+          const prev = inputFor(plan, i);
+          emit('task', { taskId: id, status: 'awaiting', step: i + 1, agent: s.agent, task: s.task, preview: prev && { agent: prev.agent, output: prev.output.slice(0, 3000) } });
+          return; // tugasan seterusnya dalam barisan terus berjalan
+        }
+        const input = inputFor(plan, i);
+        const task = s.note ? `${s.task}\nCatatan pemilik semasa lulus: ${s.note}` : s.task;
+        s.output = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task }, instruction, input, settings), input?.agent || 'ceo');
+        store.savePlan(id, plan);
       }
 
       // CEO semak hasil. Kalau ada yang perlu dibaiki, agent itu buat semula, kemudian CEO semak sekali lagi.
+      // Agent yang perlu kelulusan tidak dibuat semula tanpa kelulusan baharu.
+      const idx = plan.steps.map((s, i) => i).filter(i => plan.steps[i].output !== undefined);
+      const results = idx.map(i => plan.steps[i]);
       let summary = null;
       if (results.length && settings.review.enabled) {
         for (let round = 0; ; round++) {
           const canRedo = round < settings.review.maxRounds;
-          const r = await reviewWith(id, instruction, results, settings, canRedo);
+          const r = await reviewWith(id, instruction, results, settings, canRedo, plan.steps.filter(s => s.decision === 'rejected'));
           summary = r.summary;
-          if (!canRedo || !r.redo.length) break;
-          for (const fix of r.redo) {
-            const i = fix.index, s = results[i];
-            const text = await runStep(id, ++seq, s.agent, 'Pembetulan: ' + fix.feedback,
-              redoPrompt(s, instruction, inputs[i], fix.feedback, settings), 'ceo');
-            results[i] = { ...s, output: text };
+          const redo = r.redo.filter(f => !gated.has(results[f.index].agent));
+          if (!canRedo || !redo.length) break;
+          for (const fix of redo) {
+            const s = results[fix.index];
+            s.output = await runStep(id, ++seq, s.agent, 'Pembetulan: ' + fix.feedback,
+              redoPrompt(s, instruction, inputFor(plan, idx[fix.index]), fix.feedback, settings), 'ceo');
+            store.savePlan(id, plan);
           }
         }
       }
@@ -86,6 +115,30 @@ export function createOffice({ store, runAgent }) {
       emit('task', { taskId: id, status: 'error', error: e.message });
     }
   }
+
+  // Pemilik lulus atau tolak langkah yang sedang menunggu. Tugasan disambung semula dalam barisan.
+  function decide(id, approve, note = '') {
+    const t = store.task(Number(id));
+    if (!t || t.status !== 'awaiting' || !t.plan) throw new Error(`Tugasan #${id} tidak menunggu kelulusan`);
+    const plan = JSON.parse(t.plan);
+    const s = plan.steps.find(x => pending(x) && x.decision !== 'approved');
+    if (!s) throw new Error(`Tugasan #${id} tidak menunggu kelulusan`);
+    note = String(note || '').trim().slice(0, 1000);
+    s.decision = approve ? 'approved' : 'rejected';
+    if (note) s.note = note;
+    if (!approve) {
+      const seq = t.steps.reduce((n, x) => Math.max(n, x.seq), 0) + 1;
+      const sid = store.addStep(t.id, seq, s.agent, s.task);
+      store.endStep(sid, 'rejected', { error: 'Ditolak oleh pemilik' + (note ? ': ' + note : '') });
+    }
+    store.savePlan(t.id, plan);
+    store.setTask(t.id, 'queued');
+    emit('approval', { taskId: t.id, approved: !!approve, agent: s.agent, note });
+    queue.push(t.id);
+    pump();
+    return store.task(t.id);
+  }
+  const awaiting = () => store.tasksByStatus('awaiting');
 
   async function runStep(id, seq, agent, task, prompt, from) {
     const sid = store.addStep(id, seq, agent, task);
@@ -107,12 +160,12 @@ export function createOffice({ store, runAgent }) {
   }
 
   // Semakan CEO. Kalau CEO gagal atau tidak balas JSON, tugasan tetap siap: semakan hanya tambahan.
-  async function reviewWith(id, instruction, results, settings, canRedo) {
+  async function reviewWith(id, instruction, results, settings, canRedo, rejected = []) {
     store.setTask(id, 'reviewing');
     emit('task', { taskId: id, status: 'reviewing' });
     setAgent('ceo', 'working', id, 'Menyemak hasil');
     try {
-      const { text } = await runAgent('ceo', reviewPrompt(instruction, results, settings, canRedo), { sessionKey: `task-${id}` });
+      const { text } = await runAgent('ceo', reviewPrompt(instruction, results, settings, canRedo, rejected), { sessionKey: `task-${id}` });
       const obj = pickJsonObject(text);
       if (!obj) return { summary: text.slice(0, 2000) || null, redo: [] };
       const seen = new Set();
@@ -146,7 +199,7 @@ export function createOffice({ store, runAgent }) {
   }
 
   return {
-    bus, submit,
+    bus, submit, decide, awaiting,
     agents: () => {
       const done = store.doneCounts();
       return AGENTS.map(a => ({ ...a, ...state[a.id], done: done[a.id] || 0 }));

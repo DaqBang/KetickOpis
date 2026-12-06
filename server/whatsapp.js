@@ -39,7 +39,9 @@ export function saveWaSettings(store, input = {}) {
 }
 
 const clip = (t, n) => (t.length > n ? t.slice(0, n) + '\n[...]' : t);
-const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja';
+const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu';
+const NAMES = { writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster', ceo: 'CEO' };
+const DECIDE_RE = /^(lulus|tolak)\b\s*#?(\d+)?\s*([\s\S]*)$/i;
 
 export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLib, log = console, fileOpts }) {
   let sock = null, lib = null, stopping = false, retry = 0, retryT = null, pairNumber = null;
@@ -116,6 +118,21 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     if (!text) return send(jid, { text: 'Hantar arahan dalam bentuk teks ya, boss.' });
     const low = text.toLowerCase();
     if (low === 'help' || low === 'bantuan' || low === 'menu') return send(jid, { text: HELP });
+    const d = text.match(DECIDE_RE);
+    if (d) {
+      const approve = !/^tolak$/i.test(d[1]);
+      let id = d[2] ? Number(d[2]) : null;
+      if (!id) {
+        const w = office.awaiting();
+        if (w.length !== 1) return send(jid, { text: w.length ? `Ada ${w.length} tugasan menunggu: ${w.map(t => '#' + t.id).join(', ')}. Sebut nombornya, contoh *lulus ${w[0].id}*.` : 'Tiada tugasan yang menunggu kelulusan.' });
+        id = w[0].id;
+      }
+      try {
+        office.decide(id, approve, d[3]);
+        replyTo.set(id, replyTo.get(id) || jid);
+        return send(jid, { text: approve ? `👍 Tugasan #${id} diluluskan. Pasukan sambung kerja.` : `✋ Langkah dalam tugasan #${id} ditolak. CEO akan sambung tanpa langkah itu.` });
+      } catch (e) { return send(jid, { text: e.message }); }
+    }
     if (low === 'status') {
       const busy = office.agents().filter(a => a.status === 'working');
       return send(jid, { text: busy.length ? busy.map(a => `• ${a.name}: ${a.detail || 'bekerja'}`).join('\n') + `\n\nDalam barisan: ${office.queued()}` : 'Semua agent lapang. Tiada tugasan berjalan.' });
@@ -166,7 +183,20 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     }
   }
 
+  // Minta kelulusan melalui WhatsApp untuk semua tugasan (termasuk yang dihantar dari PWA).
+  async function askApproval(e) {
+    const owner = loadWaSettings(store).owner;
+    if (!owner || st.status !== 'connected') return;
+    const jid = replyTo.get(e.taskId) || `${owner}@s.whatsapp.net`;
+    const t = store.task(e.taskId);
+    let msg = `⏸️ Tugasan #${e.taskId} perlukan kelulusan kau.\n${clip(t?.instruction || '', 150)}\n\n*${NAMES[e.agent] || e.agent} akan:* ${clip(e.task || '', 600)}`;
+    if (e.preview) msg += `\n\n*Hasil ${NAMES[e.preview.agent] || e.preview.agent}:*\n${clip(e.preview.output, 2500)}`;
+    msg += `\n\nBalas *lulus ${e.taskId}* atau *tolak ${e.taskId} sebab*.\nBoleh tambah catatan, contoh: *lulus ${e.taskId} post pukul 8 malam*`;
+    await send(jid, { text: msg });
+  }
+
   office.bus.on('event', e => {
+    if (e.type === 'task' && e.status === 'awaiting') askApproval(e).catch(err => log.error('[whatsapp] gagal minta kelulusan', err.message));
     if (e.type === 'task' && (e.status === 'done' || e.status === 'error') && replyTo.has(e.taskId)) {
       report(e.taskId).catch(err => log.error('[whatsapp] gagal hantar laporan', err.message));
     }

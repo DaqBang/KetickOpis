@@ -83,6 +83,11 @@ const server = createServer(async (req, res) => {
         const { instruction } = await body(req);
         return json(res, 201, { task: office.submit(instruction) });
       }
+      const ap = url.pathname.match(/^\/api\/tasks\/(\d+)\/approve$/);
+      if (req.method === 'POST' && ap) {
+        const { approve, note } = await body(req);
+        return json(res, 200, { task: withFiles(office.decide(Number(ap[1]), approve === true, note)) });
+      }
       const m = url.pathname.match(/^\/api\/tasks\/(\d+)$/);
       if (req.method === 'GET' && m) {
         const t = store.task(Number(m[1]));

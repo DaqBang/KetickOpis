@@ -124,9 +124,15 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .task .ins{font-weight:700;overflow-wrap:anywhere}
 .task .meta{grid-column:1/-1;color:var(--mut);font-size:14px}
 .st{font-size:13px;font-weight:700;border-radius:99px;padding:2px 10px;white-space:nowrap;align-self:start;background:var(--line)}
-.st.done{background:#d5efe4;color:#1d6b4e}.st.error{background:#f8d9d5;color:#9a2a1f}.st.running,.st.planning,.st.reviewing{background:#fde3d9;color:#a8401f}
+.st.done{background:#d5efe4;color:#1d6b4e}.st.error{background:#f8d9d5;color:#9a2a1f}.st.awaiting{background:#fff0c2;color:#7a5600}.st.rejected{background:#e9e4dc;color:#6b6257}
+.st.running,.st.planning,.st.reviewing{background:#fde3d9;color:#a8401f}
 .body{padding:0 14px 14px;display:grid;gap:10px}
 .reply{margin:0;color:var(--mut);font-style:italic}
+.apbox{border:2px solid #e0b43c;border-radius:12px;padding:10px 12px;display:grid;gap:8px;background:light-dark(#fffaeb,#2a2614)}
+.apbox b{font-family:Fredoka,Nunito,sans-serif;font-weight:600}
+.apbox textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);color:var(--ink);font-size:15px;min-height:44px;resize:vertical}
+.apbtn{display:flex;gap:8px;flex-wrap:wrap}.apbtn button{min-height:44px;border-radius:10px;padding:0 18px;font-weight:700;border:0}
+.apok{background:var(--ok);color:#fff}.apno{background:transparent;color:var(--ink);border:1px solid var(--line)!important}
 .sum{margin:0;border-left:4px solid var(--acc);background:var(--bg);border-radius:0 10px 10px 0;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .sum b{display:block;font-family:Fredoka,Nunito,sans-serif;font-weight:600;color:var(--acc);margin-bottom:2px}
 .stp{border-top:1px solid var(--line);padding-top:10px}
@@ -187,6 +193,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .setf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line)}
 .setf .smsg{flex:1 1 200px;font-size:14px;color:var(--mut)}
 .setf .smsg.bad{color:var(--bad)}
+.apv{display:flex;flex-wrap:wrap;gap:4px 18px}
 .chk{display:flex;gap:10px;align-items:center;font-weight:700;min-height:44px}
 .chk input{width:22px;height:22px;accent-color:var(--acc)}
 .fld select{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);color:var(--ink);font-size:16px;min-height:44px}
@@ -226,6 +233,11 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
           <span class="cnt" id="revCnt"></span>
         </div>
         <div><button class="btn2" type="button" id="revReset">Guna prompt asal</button></div>
+      </fieldset>
+      <fieldset>
+        <legend>Kelulusan</legend>
+        <p class="hint">Sebelum agent yang ditanda mula kerja, tugasan berhenti dan tunggu kau tekan Lulus atau Tolak, di sini atau melalui WhatsApp. Tugasan lain terus berjalan sementara menunggu.</p>
+        <div id="apvBox" class="apv"></div>
       </fieldset>
     </div>
     <div class="setf">
@@ -375,9 +387,12 @@ function describe(e) {
     if (e.status === 'planning') return ['ceo', 'sedang merancang'];
     if (e.status === 'running') return ['ceo', e.agents?.length ? 'agihkan kepada ' + e.agents.map(a => NAME[a] || a).join(' → ') : 'jawab terus tanpa pasukan'];
     if (e.status === 'reviewing') return ['ceo', `semak hasil tugasan #${e.taskId}`];
+    if (e.status === 'awaiting') return ['ceo', `tugasan #${e.taskId}: tunggu kelulusan sebelum ${NAME[e.agent] || e.agent} mula`];
+    if (e.status === 'running' && e.resumed) return ['ceo', `sambung tugasan #${e.taskId}`];
     if (e.status === 'done') return ['ceo', `tugasan #${e.taskId} siap` + (e.summary ? ': ' + short(e.summary, 100) : '')];
     if (e.status === 'error') return ['system', `tugasan #${e.taskId} gagal: ${short(e.error, 120)}`];
   }
+  if (e.type === 'approval') return ['system', `tugasan #${e.taskId}: ${NAME[e.agent] || e.agent} ${e.approved ? 'diluluskan' : 'ditolak'}${e.note ? ' (' + short(e.note, 60) + ')' : ''}`];
   if (e.type === 'review' && e.status === 'error') return ['system', `semakan CEO tugasan #${e.taskId} gagal, hasil diserah tanpa semakan`];
   if (e.type === 'step') {
     if (e.status === 'running') return [e.agent, `mula: ${short(e.task, 80)}`];
@@ -387,7 +402,7 @@ function describe(e) {
   return null;
 }
 
-const STL = { queued: 'Menunggu', planning: 'CEO merancang', running: 'Sedang dibuat', reviewing: 'CEO menyemak', done: 'Siap', error: 'Gagal' };
+const STL = { queued: 'Menunggu', planning: 'CEO merancang', running: 'Sedang dibuat', reviewing: 'CEO menyemak', awaiting: 'Tunggu kelulusan', rejected: 'Ditolak', done: 'Siap', error: 'Gagal' };
 const CAN_SHARE = (() => { try { return !!navigator.canShare?.({ files: [new File(['x'], 'x.png', { type: 'image/png' })] }); } catch { return false; } })();
 const fileUrl = (f, dl) => '/api/file?path=' + encodeURIComponent(f.path) + (dl ? '&download=1' : '') + (TOKEN ? '&token=' + encodeURIComponent(TOKEN) : '');
 const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
@@ -403,11 +418,21 @@ function filesHtml(files) {
       <small class="fmsg" role="status"></small></figcaption>
   </figure>`).join('')}</div>`;
 }
+function approvalHtml(t) {
+  let w = null;
+  try { w = JSON.parse(t.plan).steps.find(s => s.output === undefined && s.decision !== 'rejected'); } catch {}
+  if (!w) return '';
+  return `<div class="apbox"><span><b>Perlu kelulusan kau.</b> ${esc(NAME[w.agent] || w.agent)} akan: ${esc(w.task)}</span>
+    <textarea data-apnote="${t.id}" rows="1" placeholder="Catatan (pilihan), cth: post pukul 8 malam"></textarea>
+    <span class="apbtn"><button type="button" class="apok" data-ap="${t.id}" data-ok="1">Lulus</button><button type="button" class="apno" data-ap="${t.id}">Tolak</button></span>
+    <small class="fmsg" role="status"></small></div>`;
+}
 function taskHtml(t, open) {
   return `<details class="task" data-id="${t.id}" ${open ? 'open' : ''}>
     <summary><span class="ins">#${t.id} ${esc(t.instruction)}</span><span class="st ${esc(t.status)}">${STL[t.status] || esc(t.status)}</span>
     <span class="meta">${esc(hhmm(t.created_at))}${t.steps?.length ? ' · ' + t.steps.map(s => esc(NAME[s.agent] || s.agent)).join(' → ') : ''}${t.steps?.some(s => s.files?.length) ? ' · ada fail' : ''}</span></summary>
     <div class="body">
+      ${t.status === 'awaiting' ? approvalHtml(t) : ''}
       ${t.summary ? `<p class="sum"><b>Laporan CEO</b>${esc(t.summary)}</p>` : ''}
       ${t.reply ? `<p class="reply">CEO: ${esc(t.reply)}</p>` : ''}
       ${t.error && !t.steps?.some(s => s.error) ? `<p class="err">${esc(t.error)}</p>` : ''}
@@ -431,7 +456,7 @@ function renderTasks() {
     const key = JSON.stringify(t);
     let el = box.querySelector(`details[data-id="${id}"]`);
     if (!el || drawn.get(id) !== key) {
-      const open = el ? el.open : (i === 0 && t.status !== 'queued');
+      const open = (el ? el.open : (i === 0 && t.status !== 'queued')) || t.status === 'awaiting';
       const tmp = document.createElement('div'); tmp.innerHTML = taskHtml(t, open);
       const fresh = tmp.firstElementChild;
       if (el) el.replaceWith(fresh); el = fresh;
@@ -443,6 +468,16 @@ function renderTasks() {
   for (const el of [...box.querySelectorAll('details[data-id]')]) if (!keep.has(el.dataset.id)) { el.remove(); drawn.delete(el.dataset.id); }
 }
 $('tasks').addEventListener('click', async e => {
+  const ab = e.target.closest('[data-ap]');
+  if (ab) {
+    const id = ab.dataset.ap, ok = !!ab.dataset.ok, box = ab.closest('.apbox');
+    const note = box.querySelector('textarea').value;
+    if (!ok && !confirm('Tolak langkah ini? Agent itu tidak akan jalan.')) return;
+    box.querySelectorAll('button').forEach(b => (b.disabled = true));
+    try { await api(`/api/tasks/${id}/approve`, { method: 'POST', body: JSON.stringify({ approve: ok, note }) }); refreshTasks(); }
+    catch (err) { box.querySelector('.fmsg').textContent = 'Gagal: ' + err.message; box.querySelectorAll('button').forEach(b => (b.disabled = false)); }
+    return;
+  }
   const sv = e.target.closest('[data-save]'), sh = e.target.closest('[data-share]');
   if (sv || sh) {
     const b = sv || sh, msg = b.closest('figcaption').querySelector('.fmsg');
@@ -476,12 +511,13 @@ function animate(e) {
   if (e.type === 'task') {
     if (e.status === 'queued') act(ceo, () => say(ceo, 'Arahan diterima!'));
     if (e.status === 'planning') act(ceo, () => say(ceo, 'Saya rancang dulu…', 6000));
-    if (e.status === 'running') act(ceo, async () => {
+    if (e.status === 'running' && !e.resumed) act(ceo, async () => {
       if (e.reply) { say(ceo, short(e.reply, 90), 4000); await wait(1500); }
       const first = e.agents?.[0] && P[e.agents[0]];
       if (first) await deliver(ceo, first, 'Tolong ' + NAME[first.id] + '!');
     });
     if (e.status === 'reviewing') act(ceo, () => say(ceo, 'Saya semak hasil dulu…', 6000));
+    if (e.status === 'awaiting') act(ceo, () => say(ceo, 'Boss, perlu kelulusan dulu.', 6000));
     if (e.status === 'error') act(ceo, () => say(ceo, 'Ada masalah, semak log.', 5000));
     if (e.status === 'done') {
       const p = P[e.last] && e.last !== 'ceo' ? P[e.last] : null;
@@ -505,7 +541,7 @@ function onEvent(e) {
   if (e.type === 'whatsapp') { waShow(e); return; }
   const d = describe(e); if (d) log(d[0], d[1], e.at);
   animate(e);
-  if (e.type === 'task' || e.type === 'step') refreshTasks();
+  if (e.type === 'task' || e.type === 'step' || e.type === 'approval') refreshTasks();
 }
 
 let es;
@@ -592,6 +628,8 @@ async function openSettings() {
     setDef = j.defaults; setMax = j.promptMax || setMax;
     drawFields(j.settings.company);
     $('setPrompt').value = j.settings.ceoPrompt;
+    const ap = (j.settings.approval || j.defaults.approval).agents;
+    $('apvBox').innerHTML = ['writer', 'editor', 'marketer', 'blaster'].map(a => `<label class="chk"><input type="checkbox" data-apv="${a}" ${ap.includes(a) ? 'checked' : ''}> ${NAME[a]}</label>`).join('');
     const rv = j.settings.review || j.defaults.review;
     $('revOn').checked = rv.enabled; $('revRounds').value = String(rv.maxRounds); $('revPrompt').value = rv.prompt; revState();
     setCount(); setDirty = false;
@@ -632,7 +670,8 @@ $('setForm').addEventListener('submit', async e => {
   $('setSave').disabled = true; $('setMsg').textContent = 'Menyimpan…'; $('setMsg').classList.remove('bad');
   try {
     await api('/api/settings', { method: 'PUT', body: JSON.stringify({ company, ceoPrompt: $('setPrompt').value,
-      review: { enabled: $('revOn').checked, maxRounds: Number($('revRounds').value), prompt: $('revPrompt').value } }) });
+      review: { enabled: $('revOn').checked, maxRounds: Number($('revRounds').value), prompt: $('revPrompt').value },
+      approval: { agents: [...$('apvBox').querySelectorAll('[data-apv]:checked')].map(x => x.dataset.apv) } }) });
     setDirty = false;
     $('setMsg').textContent = 'Disimpan. Terpakai mulai tugasan seterusnya.';
   } catch (err) { $('setMsg').textContent = 'Gagal simpan: ' + err.message; $('setMsg').classList.add('bad'); }
