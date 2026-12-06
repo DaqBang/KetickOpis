@@ -3,6 +3,7 @@ import { AGENTS, WORKERS, ceoPrompt, workerPrompt, reviewPrompt, redoPrompt, fal
 import { pickJsonObject } from './openclaw.js';
 import { loadSettings } from './settings.js';
 import { splitVariants } from './writer.js';
+import { editorVariants } from './editor.js';
 import { refsBlock, today } from './library.js';
 import { classify } from './recovery.js';
 import { detectFormat, validFormat, stepKey } from './formats.js';
@@ -123,8 +124,10 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
         // Writer: contoh tulisan berbintang dari Pustaka untuk jenis yang sama, dan tarikh hari ini untuk kalendar.
         const extra = s.agent === 'writer' ? { examples: store.lib.examples(s.format, 2).map(x => x.text), today: today() } : {};
         const out = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task, ...extra }, instruction, input, settings, ctx?.latest[stepKey(s)] ?? (s.agent === 'writer' ? undefined : ctx?.latest[s.agent])), input?.agent || 'ceo', sk, s.format);
-        // Writer beri beberapa versi: berhenti dan tunggu pemilik pilih satu.
-        const vs = s.agent === 'writer' && s.format !== 'kalendar' && settings.writer.variasi > 1 ? splitVariants(out) : [];
+        // Writer atau Editor beri beberapa versi: berhenti dan tunggu pemilik pilih satu.
+        const wantsVersions = s.agent === 'writer' ? s.format !== 'kalendar' && settings.writer.variasi > 1
+          : s.agent === 'editor' && editorVariants(s, settings.editor);
+        const vs = wantsVersions ? splitVariants(out) : [];
         if (vs.length) {
           s.variants = vs; s.seq = seq;
           store.setVariants(id, seq, vs);
@@ -158,12 +161,14 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
         }
       }
       const last = results.at(-1)?.agent || 'ceo';
-      // Simpan hasil Writer ke Pustaka (kalendar: satu item bagi setiap post). Gagal simpan tidak gagalkan tugasan.
-      let saved = [];
-      for (const r of results) if (r.agent === 'writer') {
-        try { saved = saved.concat(store.lib.addFromWriter(id, r.format, r.output)); } catch (e) { console.error('[pustaka]', e.message); }
+      // Simpan hasil Writer dan Editor ke Pustaka (kalendar: satu item bagi setiap post). Gagal simpan tidak gagalkan tugasan.
+      for (const agent of ['writer', 'editor']) {
+        let saved = [];
+        for (const r of results) if (r.agent === agent) {
+          try { saved = saved.concat(agent === 'writer' ? store.lib.addFromWriter(id, r.format, r.output) : store.lib.addFromEditor(id, r.format, r.output)); } catch (e) { console.error('[pustaka]', e.message); }
+        }
+        if (saved.length) emit('library', { taskId: id, ids: saved, agent });
       }
-      if (saved.length) emit('library', { taskId: id, ids: saved });
       store.setTask(id, 'done', { summary });
       emit('task', { taskId: id, status: 'done', last, summary });
     } catch (e) {

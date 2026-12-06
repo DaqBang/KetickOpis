@@ -159,6 +159,7 @@ Tekan watak **Editor** di pejabat (nama paparan boleh ditukar, contoh Hanan), ke
 
 - **Gaya visual**: moden, korporat, meriah, minimal atau mewah.
 - **Warna jenama**, **logo** (laluan fail dalam workspace Editor), **fon**, **teks tetap** (contoh nombor WhatsApp, diletak di bawah poster dan gambar, dan di skrin akhir video) dan **elakkan** (perkara yang tidak mahu dalam visual).
+- **Bilangan versi**: 1 (default), 2 atau 3. Untuk poster dan gambar sahaja; video sentiasa satu versi. Editor simpan setiap versi sebagai fail berasingan dan tugasan berhenti dengan status **Tunggu kau**. PWA tunjuk gambar setiap versi dengan butang **Pilih versi n**; WhatsApp hantar gambar setiap versi, balas **pilih 2** (cara sama seperti versi Writer). Kalau Editor tidak ikut penanda versi, hasilnya dianggap satu versi dan tugasan terus berjalan.
 - **Prompt Editor**: boleh diedit. Butang **Guna prompt asal** isi semula prompt default.
 
 API: `GET /api/editor` dan `PUT /api/editor`. Disimpan dalam SQLite dengan kunci `editor`.
@@ -268,6 +269,16 @@ Tekan **📚 Pustaka** di bahagian atas PWA.
 **WhatsApp**: `pustaka` (5 terbaru), `pustaka raya` (cari), `kalendar` (post draf 7 hari akan datang).
 
 API: `GET /api/library?q=&format=&starred=1&kalendar=1`, `PATCH /api/library/:id` dengan `{tarikh, status, starred, text}`, `DELETE /api/library/:id`. Jadual SQLite `library`.
+
+
+### Pustaka visual
+
+Hasil Editor yang menyebut fail dalam workspace disimpan juga (satu item bagi setiap langkah Editor). Tab **🎨 Visual** dalam Pustaka menunjuk pratonton gambar dan video dengan butang **Simpan ke tablet** dan **Kongsi**. Item visual ialah balasan Editor; fail dibaca dari workspace semasa paparan, jadi tiada salinan fail dibuat dan item tanpa fail yang wujud tidak disimpan.
+
+- **Guna semula** pada item visual menulis `pustaka #id` dalam arahan, dan CEO serta Editor dapat balasan lama (dengan laluan fail) sebagai asas, contohnya "tukar warna latar dari pustaka #5".
+- ⭐ pada item visual hanya penanda; hanya tulisan Writer dipakai sebagai contoh gaya.
+- WhatsApp: `pustaka` senaraikan tulisan dan visual (🎨), dan `pustaka visual` senaraikan visual sahaja serta hantar fail pertama setiap item.
+- API: `GET /api/library?visual=1`; setiap item ada `kind` dan `files`.
 
 ## WhatsApp CEO
 

@@ -1,6 +1,9 @@
-// Pustaka tulisan: setiap hasil Writer dari tugasan yang siap disimpan di sini.
+// Pustaka: setiap hasil Writer (tulisan) dan Editor (poster, gambar, video) dari tugasan yang siap disimpan di sini.
 // Kalendar kandungan: hasil jenis "kalendar" dipecah kepada satu item bagi setiap post, dengan tarikh dan platform.
+// Item Editor menyimpan balasan Editor (laluan fail di dalamnya); fail dipaparkan semasa dibaca, jadi tiada salinan fail.
 import { structure, parseCalendar, FORMATS } from './formats.js';
+import { VISUALS } from './visuals.js';
+import { extractFiles } from './files.js';
 
 export const STATUSES = ['draf', 'dipost'];
 const TEXT_MAX = 20000;
@@ -18,7 +21,12 @@ export function migrateLibrary(db) {
     starred INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`);
+  // Pangkalan data lama: item sedia ada ialah tulisan Writer.
+  if (!db.prepare('PRAGMA table_info(library)').all().some(c => c.name === 'agent')) db.exec("ALTER TABLE library ADD COLUMN agent TEXT NOT NULL DEFAULT 'writer'");
 }
+
+// Nama jenis (tulisan atau visual) untuk paparan.
+export const kindName = it => (it.agent === 'editor' ? VISUALS[it.format]?.name || 'Visual' : FORMATS[it.format]?.name || 'Tulisan');
 
 // Tarikh hari ini di Malaysia, YYYY-MM-DD.
 export function today(d = new Date()) {
@@ -33,18 +41,25 @@ const validDate = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) &&
 
 export function makeLibrary(db) {
   const q = {
-    ins: db.prepare('INSERT INTO library (task_id, format, platform, tarikh, visual, text) VALUES (?,?,?,?,?,?)'),
+    ins: db.prepare('INSERT INTO library (task_id, format, platform, tarikh, visual, text, agent) VALUES (?,?,?,?,?,?,?)'),
     dup: db.prepare('SELECT id FROM library WHERE text=? LIMIT 1'),
     get: db.prepare('SELECT * FROM library WHERE id=?'),
     del: db.prepare('DELETE FROM library WHERE id=?'),
-    examples: db.prepare('SELECT * FROM library WHERE starred=1 AND format=? ORDER BY id DESC LIMIT ?'),
+    examples: db.prepare("SELECT * FROM library WHERE starred=1 AND agent='writer' AND format=? ORDER BY id DESC LIMIT ?"),
     upcoming: db.prepare("SELECT * FROM library WHERE tarikh BETWEEN ? AND ? AND status='draf' ORDER BY tarikh, id"),
   };
 
-  function add({ taskId = null, format = null, platform = null, tarikh = null, visual = null, text }) {
+  function add({ taskId = null, format = null, platform = null, tarikh = null, visual = null, text, agent = 'writer' }) {
     text = String(text || '').trim().slice(0, TEXT_MAX);
     if (!text || q.dup.get(text)) return null;
-    return Number(q.ins.run(taskId, format, platform, validDate(tarikh) ? tarikh : null, visual, text).lastInsertRowid);
+    return Number(q.ins.run(taskId, format, platform, validDate(tarikh) ? tarikh : null, visual, text, agent).lastInsertRowid);
+  }
+
+  // Simpan hasil satu langkah Editor, hanya kalau balasannya menyebut fail yang wujud dalam workspace.
+  // Jenis visual tiada: simpan sebagai "visual" umum. Pulangkan id item yang baru disimpan.
+  function addFromEditor(taskId, format, output, opts) {
+    if (!extractFiles(output, opts).length) return [];
+    return [add({ taskId, format: VISUALS[format] ? format : 'visual', text: output, agent: 'editor' })].filter(Boolean);
   }
 
   // Simpan hasil satu langkah Writer. Pulangkan id item yang baru disimpan.
@@ -59,8 +74,9 @@ export function makeLibrary(db) {
     return [add({ taskId, format, text })].filter(Boolean);
   }
 
-  function list({ q: search = '', format = '', starred = false, kalendar = false, limit = 100 } = {}) {
+  function list({ q: search = '', format = '', starred = false, kalendar = false, agent = '', limit = 100 } = {}) {
     const where = [], args = [];
+    if (agent) { where.push('agent=?'); args.push(String(agent)); }
     if (search) { where.push('text LIKE ?'); args.push(`%${String(search).slice(0, 100)}%`); }
     if (format) { where.push('format=?'); args.push(String(format)); }
     if (starred) where.push('starred=1');
@@ -99,7 +115,7 @@ export function makeLibrary(db) {
   }
 
   return {
-    add, addFromWriter, list, update, remove,
+    add, addFromWriter, addFromEditor, list, update, remove,
     get: id => q.get.get(Number(id)) || null,
     examples: (format, n = 2) => (format ? q.examples.all(format, n) : []),
     upcoming: (days = 7, from = today()) => q.upcoming.all(from, addDays(from, days - 1)),
@@ -112,5 +128,5 @@ export function refsBlock(lib, instruction) {
   const items = ids.map(id => lib.get(id)).filter(Boolean);
   if (!items.length) return '';
   return '\n\nRujukan dari Pustaka (guna sebagai asas):\n' + items.map(it =>
-    `#${it.id} (${FORMATS[it.format]?.name || 'Tulisan'}):\n"""\n${it.text.slice(0, 3000)}\n"""`).join('\n');
+    `#${it.id} (${kindName(it)}${it.agent === 'editor' ? ', fail visual: laluan fail ada dalam teks' : ''}):\n"""\n${it.text.slice(0, 3000)}\n"""`).join('\n');
 }

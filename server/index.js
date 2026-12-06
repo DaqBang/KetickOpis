@@ -11,7 +11,7 @@ import { extractFiles, resolveAllowed, saveToShared } from './files.js';
 import { loadSettings, saveSettings, DEFAULTS, COMPANY_FIELDS, PROMPT_MAX } from './settings.js';
 import { createWhatsApp, saveWaSettings } from './whatsapp.js';
 import { structure, FORMATS } from './formats.js';
-import { STATUSES } from './library.js';
+import { STATUSES, kindName } from './library.js';
 import { loadNames, saveName, DEFAULT_NAMES, NAME_MAX } from './names.js';
 import { loadWriter, saveWriter, WRITER_DEFAULTS, WRITER_FIELDS, WRITER_PROMPT_MAX, LANGS, EMOJIS } from './writer.js';
 import { loadEditor, saveEditor, EDITOR_DEFAULTS, EDITOR_FIELDS, EDITOR_PROMPT_MAX, GAYA } from './editor.js';
@@ -115,8 +115,11 @@ const server = createServer(async (req, res) => {
       if (req.method === 'GET' && url.pathname === '/api/library') {
         const p = url.searchParams;
         return json(res, 200, {
-          items: store.lib.list({ q: p.get('q') || '', format: p.get('format') || '', starred: p.get('starred') === '1', kalendar: p.get('kalendar') === '1' }),
-          formats: Object.fromEntries(Object.entries(FORMATS).map(([k, f]) => [k, f.name])), statuses: STATUSES,
+          // Item Editor dilampirkan fail yang masih wujud (dibaca dari balasan Editor), supaya PWA boleh pratonton.
+          items: store.lib.list({ q: p.get('q') || '', format: p.get('format') || '', starred: p.get('starred') === '1', kalendar: p.get('kalendar') === '1', agent: p.get('visual') === '1' ? 'editor' : '' })
+            .map(it => ({ ...it, kind: kindName(it), files: it.agent === 'editor' ? extractFiles(it.text) : [] })),
+          formats: { ...Object.fromEntries(Object.entries(FORMATS).map(([k, f]) => [k, f.name])), ...Object.fromEntries(Object.entries(VISUALS).map(([k, v]) => [k, v.name])), visual: 'Visual' },
+          statuses: STATUSES,
         });
       }
       const lb = url.pathname.match(/^\/api\/library\/(\d+)$/);
@@ -178,7 +181,7 @@ function withFiles(t) {
     // Hasil Writer dipecah ikut bahagian (formats.js) supaya PWA boleh beri butang salin setiap bahagian.
     ...(s.agent === 'writer' && s.output ? { parts: structure(s.output, s.format) } : {}),
     // Versi Writer: setiap versi dipecah ikut bahagian juga.
-    variants: s.variants ? JSON.parse(s.variants).map(v => ({ text: v, parts: structure(v, s.format) })) : null,
+    variants: s.variants ? JSON.parse(s.variants).map(v => ({ text: v, parts: structure(v, s.format), files: extractFiles(v) })) : null,
   })) };
 }
 
