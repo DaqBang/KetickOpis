@@ -401,6 +401,40 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
   </form>
 </dialog>
 
+<dialog class="setd" id="edDlg" aria-labelledby="edTitle">
+  <form id="edForm" method="dialog">
+    <div class="seth"><h2 id="edTitle">Tetapan Editor</h2><button class="x" type="button" id="edClose" aria-label="Tutup">×</button></div>
+    <div class="setb2">
+      <fieldset>
+        <legend>Jenama dan gaya visual</legend>
+        <p class="hint">Editor ikut tetapan ini untuk semua poster, gambar dan video. Agent lain tidak terima tetapan ini.</p>
+        <div class="fld"><label for="edGaya">Gaya visual</label><select id="edGaya"></select></div>
+        <div class="fld"><label for="ed-warna">Warna jenama</label><input id="ed-warna" data-e="warna" maxlength="300" placeholder="Cth: biru tua #0a3d91, putih, aksen oren #ff8a00"></div>
+        <div class="fld"><label for="ed-logo">Logo (laluan fail)</label><input id="ed-logo" data-e="logo" maxlength="300" placeholder="Cth: ~/.openclaw/workspace-editor/brand/logo.png"></div>
+        <div class="fld"><label for="ed-fon">Fon</label><input id="ed-fon" data-e="fon" maxlength="200" placeholder="Cth: Poppins Bold untuk tajuk, Roboto untuk teks lain"></div>
+        <div class="fld"><label for="ed-teksTetap">Teks tetap</label><input id="ed-teksTetap" data-e="teksTetap" maxlength="300" placeholder="Cth: WhatsApp 01x-xxx xxxx | DB Smarthome &amp; Security"><span class="hint">Diletak di bawah poster dan gambar, dan di skrin akhir video.</span></div>
+        <div class="fld"><label for="ed-elak">Elakkan</label><textarea id="ed-elak" data-e="elak" maxlength="500" rows="2" placeholder="Cth: warna merah menyala, gambar orang, gaya kartun"></textarea></div>
+      </fieldset>
+      <fieldset>
+        <legend>Jenis hasil dan saiz</legend>
+        <p class="hint">CEO pilih jenis ini sendiri ikut arahan. Saiz tepat dihantar kepada Editor. Kalau arahan tidak jelas, tiada saiz dipaksa.</p>
+        <p class="hint" id="edSizes"></p>
+      </fieldset>
+      <fieldset>
+        <legend>Prompt Editor</legend>
+        <p class="hint">Cara Editor berfikir dan bekerja. Gaya di atas ditambah sendiri oleh sistem selepas prompt ini.</p>
+        <div class="fld"><label for="edPrompt">Prompt</label><textarea id="edPrompt" class="big" spellcheck="false"></textarea><span class="cnt" id="edCnt"></span></div>
+        <div><button class="btn2" type="button" id="edReset">Guna prompt asal</button></div>
+      </fieldset>
+    </div>
+    <div class="setf">
+      <span class="smsg" id="edMsg" role="status"></span>
+      <button class="btn2" type="button" id="edCancel">Batal</button>
+      <button class="go" type="submit" id="edSave">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
 <style>
 .libbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.libbar input,.libbar select{flex:1 1 160px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink);font-size:16px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button{min-height:40px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:0 14px;font-weight:700}.tabs button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -457,6 +491,9 @@ const LOOK = {
 };
 // Jenis tulisan Writer (server/formats.js).
 const FMT = { kalendar: 'Kalendar', caption_fb: 'Caption FB', caption_ig: 'Caption IG', caption_tiktok: 'Caption TikTok', iklan: 'Iklan', skrip_video: 'Skrip video', broadcast_wa: 'Broadcast WA', artikel: 'Artikel', umum: 'Umum' };
+// Jenis visual Editor (server/visuals.js).
+const VIS = { poster: 'Poster', ig_post: 'Post IG', ig_potret: 'IG potret', fb_post: 'Post FB', wa_status: 'Status WA', thumbnail: 'Thumbnail', banner_fb: 'Banner FB', video_reel: 'Video Reel', video_landskap: 'Video landskap', slideshow: 'Slideshow' };
+const fmtLabel = s => (s.agent === 'editor' ? VIS : FMT)[s.format];
 const DEF_NAME = { ceo: 'CEO', writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster' };
 const NAME = { ...DEF_NAME, system: 'Sistem' };
 const P = {};
@@ -653,7 +690,7 @@ function taskHtml(t, open) {
       ${t.summary ? `<p class="sum"><b>Laporan CEO</b>${esc(t.summary)}</p>` : ''}
       ${t.reply ? `<p class="reply">CEO: ${esc(t.reply)}</p>` : ''}
       ${t.status === 'error' ? `<p class="err">${esc(t.error || 'Gagal')}</p><button type="button" class="rty" data-retry="${t.id}">🔁 Cuba semula</button>` : ''}
-      ${(t.steps || []).map(s => `<div class="stp"><h3><span style="color:${LOOK[s.agent]?.c || 'inherit'}">${esc(NAME[s.agent] || s.agent)}${s.format && FMT[s.format] ? ` <span class="fmt">${esc(FMT[s.format])}</span>` : ''}</span><span class="st ${esc(s.status)}">${STL[s.status] || esc(s.status)}</span></h3>
+      ${(t.steps || []).map(s => `<div class="stp"><h3><span style="color:${LOOK[s.agent]?.c || 'inherit'}">${esc(NAME[s.agent] || s.agent)}${fmtLabel(s) ? ` <span class="fmt">${esc(fmtLabel(s))}</span>` : ''}</span><span class="st ${esc(s.status)}">${STL[s.status] || esc(s.status)}</span></h3>
         <p class="tk">${esc(s.task)}</p>
         ${filesHtml(s.files)}
         ${choosing(s) && t.status === 'awaiting' ? chooseHtml(t, s) : s.output ? (s.chosen ? `<p class="chs">✓ Versi ${s.chosen} dipilih</p>` : '') + (s.parts ? partsHtml(t, s) : `<pre class="out">${esc(s.output)}</pre><button type="button" class="cp" data-copy="${t.id}:${s.seq}">Salin hasil</button>`) : ''}
@@ -998,6 +1035,55 @@ $('wrForm').addEventListener('submit', async e => {
   $('wrSave').disabled = false;
 });
 
+// ---------- Tetapan Editor ----------
+let edDef = null, edMax = 6000, edDirty = false;
+function edCount() { const n = $('edPrompt').value.length; $('edCnt').textContent = n + ' / ' + edMax; $('edCnt').classList.toggle('over', n > edMax); }
+async function openEditor() {
+  const m = $('edMsg');
+  $('edTitle').textContent = 'Tetapan ' + NAME.editor;
+  m.textContent = 'Memuatkan…'; m.classList.remove('bad');
+  $('edDlg').showModal();
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
+  try {
+    const j = await api('/api/editor', { signal: ctl.signal });
+    edDef = j.defaults; edMax = j.promptMax || edMax;
+    const e = j.editor;
+    $('edGaya').innerHTML = opts(j.gaya, e.gaya);
+    for (const el of $('edForm').querySelectorAll('[data-e]')) el.value = e[el.dataset.e] || '';
+    $('edPrompt').value = e.prompt;
+    $('edSizes').textContent = Object.values(j.visuals).map(v => `${v.name}: ${v.w} x ${v.h}${v.kind === 'video' ? ' (video)' : ''}`).join(' · ');
+    edCount(); edDirty = false; m.textContent = '';
+  } catch (err) {
+    m.classList.add('bad');
+    m.textContent = err.name === 'AbortError' ? 'Server tidak menjawab. Semak: bash office.sh status'
+      : /Tiada laluan/.test(err.message) ? 'Server masih kod lama. Jalankan: bash office.sh restart'
+      : 'Tak dapat baca tetapan: ' + err.message;
+  } finally { clearTimeout(to); }
+}
+function closeEditor() { if (edDirty && !confirm('Perubahan belum disimpan. Tutup juga?')) return; $('edDlg').close(); }
+$('edClose').addEventListener('click', closeEditor);
+$('edCancel').addEventListener('click', closeEditor);
+$('edDlg').addEventListener('cancel', e => { if (edDirty) { e.preventDefault(); closeEditor(); } });
+$('edForm').addEventListener('input', () => { edDirty = true; edCount(); });
+$('edForm').addEventListener('change', () => { edDirty = true; });
+$('edReset').addEventListener('click', () => {
+  if (!edDef) return;
+  if ($('edPrompt').value !== edDef.prompt && !confirm('Ganti prompt Editor dengan prompt asal?')) return;
+  $('edPrompt').value = edDef.prompt; edDirty = true; edCount();
+  $('edMsg').textContent = 'Prompt asal diisi. Tekan Simpan untuk guna.'; $('edMsg').classList.remove('bad');
+});
+$('edForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = { prompt: $('edPrompt').value, gaya: $('edGaya').value };
+  for (const el of $('edForm').querySelectorAll('[data-e]')) body[el.dataset.e] = el.value;
+  $('edSave').disabled = true; $('edMsg').textContent = 'Menyimpan…'; $('edMsg').classList.remove('bad');
+  try {
+    await api('/api/editor', { method: 'PUT', body: JSON.stringify(body) });
+    edDirty = false; $('edMsg').textContent = 'Disimpan. Terpakai mulai tugasan seterusnya.';
+  } catch (err) { $('edMsg').textContent = 'Gagal simpan: ' + err.message; $('edMsg').classList.add('bad'); }
+  $('edSave').disabled = false;
+});
+
 // ---------- Pustaka dan kalendar ----------
 let libTab = 'all', libItems = [], libFmt = {}, libT;
 const DAYS = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
@@ -1131,8 +1217,8 @@ function openAgent(id) {
   agOpen = id;
   setAgTitle(id);
   $('agName').value = NAME[id]; $('agName').placeholder = DEF_NAME[id];
-  $('agSet').classList.toggle('hide', id !== 'ceo' && id !== 'writer');
-  $('agSet').textContent = id === 'writer' ? '⚙ Tetapan Writer' : '⚙ Tetapan CEO';
+  $('agSet').classList.toggle('hide', id !== 'ceo' && id !== 'writer' && id !== 'editor');
+  $('agSet').textContent = id === 'writer' ? '⚙ Tetapan Writer' : id === 'editor' ? '⚙ Tetapan ' + NAME.editor : '⚙ Tetapan CEO';
   $('agBody').innerHTML = '<p class="hint">Memuatkan…</p>';
   $('agDlg').showModal();
   loadAgent();
@@ -1151,7 +1237,7 @@ async function saveAgName() {
 $('agNameSave').addEventListener('click', saveAgName);
 $('agName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveAgName(); } });
 for (const b of ['agClose', 'agDone']) $(b).addEventListener('click', () => $('agDlg').close());
-$('agSet').addEventListener('click', () => { const id = agOpen; $('agDlg').close(); id === 'writer' ? openWriter() : openSettings(); });
+$('agSet').addEventListener('click', () => { const id = agOpen; $('agDlg').close(); id === 'writer' ? openWriter() : id === 'editor' ? openEditor() : openSettings(); });
 $('agBody').addEventListener('click', e => {
   const g = e.target.closest('[data-goto]'); if (!g) return;
   $('agDlg').close();

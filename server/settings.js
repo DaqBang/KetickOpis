@@ -3,6 +3,7 @@
 // supaya pelan CEO tetap boleh dibaca walaupun prompt ditukar.
 
 import { loadWriter, WRITER_DEFAULTS } from './writer.js';
+import { loadEditor, EDITOR_DEFAULTS } from './editor.js';
 
 export const COMPANY_FIELDS = [
   { key: 'nama', label: 'Nama syarikat', max: 200 },
@@ -41,6 +42,8 @@ export const DEFAULTS = {
   recovery: { retries: 2 },
   // Tetapan Writer disimpan berasingan (writer.js), disertakan di sini supaya agents.js boleh guna.
   writer: WRITER_DEFAULTS,
+  // Tetapan Editor disimpan berasingan (editor.js), disertakan di sini atas sebab yang sama.
+  editor: EDITOR_DEFAULTS,
 };
 export const MAX_RETRIES = 3;
 export const APPROVABLE = ['writer', 'editor', 'marketer', 'blaster'];
@@ -59,6 +62,7 @@ export function loadSettings(store) {
     approval: { agents: Array.isArray(saved.approval?.agents) ? saved.approval.agents.filter(a => APPROVABLE.includes(a)) : DEFAULTS.approval.agents },
     recovery: { retries: Number.isInteger(saved.recovery?.retries) ? saved.recovery.retries : DEFAULTS.recovery.retries },
     writer: loadWriter(store),
+    editor: loadEditor(store),
   };
 }
 

@@ -14,6 +14,8 @@ import { structure, FORMATS } from './formats.js';
 import { STATUSES } from './library.js';
 import { loadNames, saveName, DEFAULT_NAMES, NAME_MAX } from './names.js';
 import { loadWriter, saveWriter, WRITER_DEFAULTS, WRITER_FIELDS, WRITER_PROMPT_MAX, LANGS, EMOJIS } from './writer.js';
+import { loadEditor, saveEditor, EDITOR_DEFAULTS, EDITOR_FIELDS, EDITOR_PROMPT_MAX, GAYA } from './editor.js';
+import { VISUALS } from './visuals.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB = join(HERE, '..', 'web');
@@ -93,6 +95,15 @@ const server = createServer(async (req, res) => {
       }
       if (req.method === 'PUT' && url.pathname === '/api/writer') {
         return json(res, 200, { writer: saveWriter(store, await body(req, 40000)) });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/editor') {
+        return json(res, 200, {
+          editor: loadEditor(store), defaults: EDITOR_DEFAULTS, fields: EDITOR_FIELDS, promptMax: EDITOR_PROMPT_MAX, gaya: GAYA,
+          visuals: Object.fromEntries(Object.entries(VISUALS).map(([k, v]) => [k, { name: v.name, kind: v.kind, w: v.w, h: v.h }])),
+        });
+      }
+      if (req.method === 'PUT' && url.pathname === '/api/editor') {
+        return json(res, 200, { editor: saveEditor(store, await body(req, 40000)) });
       }
       // Pustaka tulisan dan kalendar kandungan.
       if (req.method === 'GET' && url.pathname === '/api/library') {
