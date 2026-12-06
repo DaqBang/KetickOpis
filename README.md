@@ -109,6 +109,15 @@ Buka `http://<IP-tablet>:3000/?token=<token>` sekali di telefon. Selepas itu tok
 | `DB_FILE` | `server/data/office.db` | Lokasi SQLite |
 | `SAVE_DIR` | `/sdcard/Download/AiOffice` | Destinasi butang Simpan ke tablet |
 
+## Detail agent
+
+Tekan mana-mana watak dalam pejabat untuk buka detail kerjanya. Detail dikemas kini secara langsung.
+
+- **CEO**: tugasan hari ini, jumlah tugasan, siap, gagal, tunggu kelulusan, susulan, laporan ditulis, pembetulan diminta, langkah ditolak pemilik, dan purata masa siap. Ada juga senarai tugasan terkini bersama Laporan CEO, dan butang ke Tetapan CEO.
+- **Agent lain**: langkah hari ini, siap, gagal, pembetulan, ditolak, purata masa, dan kerja terkini bersama petikan hasil.
+
+Tekan satu tugasan dalam senarai untuk lompat ke kad tugasan itu. API: `GET /api/agents/:id`.
+
 ## Tetapan CEO
 
 Tekan butang **⚙ Tetapan CEO** di bahagian atas PWA. Ada dua bahagian:

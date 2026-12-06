@@ -54,6 +54,11 @@ const server = createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) {
       if (!authed(req, url)) return json(res, 401, { error: 'Token salah' });
       if (req.method === 'GET' && url.pathname === '/api/agents') return json(res, 200, { agents: office.agents(), queued: office.queued() });
+      const ag = url.pathname.match(/^\/api\/agents\/([a-z]+)$/);
+      if (req.method === 'GET' && ag) {
+        const d = office.detail(ag[1]);
+        return d ? json(res, 200, d) : json(res, 404, { error: 'Tiada agent itu' });
+      }
       if (req.method === 'GET' && url.pathname === '/api/tasks') return json(res, 200, { tasks: store.tasks(50).map(withFiles) });
       if (req.method === 'GET' && url.pathname === '/api/file') return sendFile(req, res, url);
       if (req.method === 'POST' && url.pathname === '/api/file/save') {

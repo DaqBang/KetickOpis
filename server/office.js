@@ -227,5 +227,11 @@ export function createOffice({ store, runAgent }) {
       return AGENTS.map(a => ({ ...a, ...state[a.id], done: done[a.id] || 0 }));
     },
     queued: () => queue.length,
+    detail: id => {
+      const a = AGENTS.find(x => x.id === id);
+      if (!a) return null;
+      const base = { agent: { ...a, ...state[id] }, queued: queue.length };
+      return id === 'ceo' ? { ...base, ...store.ceoDetail() } : { ...base, ...store.agentDetail(id) };
+    },
   };
 }
