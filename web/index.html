@@ -160,6 +160,8 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .dl:disabled,.sh:disabled{opacity:.6}
 .fmsg{flex-basis:100%;color:var(--mut);font-size:12px;overflow-wrap:anywhere}.fmsg:empty{display:none}
 .cp{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;min-height:32px;padding:2px 10px;font-size:13px;margin-top:6px}
+.cp+.cp{margin-left:6px}.cp.rdy{border-color:var(--acc);color:var(--acc);font-weight:700}
+.parts{display:grid;gap:8px;margin-top:6px}.part .ph{display:flex;justify-content:space-between;align-items:center;gap:8px}.part .ph .cp{margin-top:0}.part .out{margin-top:4px}
 .log{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;max-height:520px;overflow-y:auto}
 .log li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;padding:9px 14px;border-bottom:1px solid var(--line);font-size:15px}
 .log li:last-child{border:0}.log time{color:var(--mut);font-size:13px;white-space:nowrap;padding-top:2px}
@@ -519,10 +521,18 @@ function taskHtml(t, open) {
       ${(t.steps || []).map(s => `<div class="stp"><h3><span style="color:${LOOK[s.agent]?.c || 'inherit'}">${esc(NAME[s.agent] || s.agent)}${s.format && FMT[s.format] ? ` <span class="fmt">${esc(FMT[s.format])}</span>` : ''}</span><span class="st ${esc(s.status)}">${STL[s.status] || esc(s.status)}</span></h3>
         <p class="tk">${esc(s.task)}</p>
         ${filesHtml(s.files)}
-        ${s.output ? `<pre class="out">${esc(s.output)}</pre><button type="button" class="cp" data-copy="${t.id}:${s.seq}">Salin hasil</button>` : ''}
+        ${s.output ? (s.parts ? partsHtml(t, s) : `<pre class="out">${esc(s.output)}</pre><button type="button" class="cp" data-copy="${t.id}:${s.seq}">Salin hasil</button>`) : ''}
         ${s.error ? `<p class="err">${esc(s.error)}</p>` : ''}</div>`).join('')}
       ${t.status === 'done' || t.status === 'error' ? `<div class="fup"><textarea data-fupin="${t.id}" rows="1" aria-label="Susulan untuk tugasan #${t.id}" placeholder="Minta perubahan, cth: tukar warna merah"></textarea><button type="button" data-fup="${t.id}">Susulan</button></div>` : ''}
     </div></details>`;
+}
+// Hasil Writer ikut bahagian (server/formats.js): butang salin untuk setiap bahagian dan untuk teks siap post.
+const PLBL = { CAPTION: 'Caption', HASHTAG: 'Hashtag', SKRIP: 'Skrip', MESEJ: 'Mesej', TAJUK: 'Tajuk', ARTIKEL: 'Artikel',
+  'TEKS UTAMA PENDEK': 'Teks utama (pendek)', 'TEKS UTAMA PANJANG': 'Teks utama (panjang)', PENERANGAN: 'Penerangan', BUTANG: 'Butang' };
+function partsHtml(t, s) {
+  const k = `${t.id}:${s.seq}`;
+  return `<div class="parts">${s.parts.sections.map((x, i) => `<div class="part"><div class="ph"><b>${esc(PLBL[x.label] || x.label)}</b><button type="button" class="cp" data-copy="${k}:${i}">Salin</button></div><pre class="out">${esc(x.text)}</pre></div>`).join('')}</div>
+    ${s.parts.ready ? `<button type="button" class="cp rdy" data-copy="${k}:ready">📋 Salin siap post</button>` : ''}<button type="button" class="cp" data-copy="${k}">Salin teks penuh</button>`;
 }
 // Kemas kini ikut tugasan: hanya tugasan yang berubah dilukis semula, supaya video yang sedang dimainkan tidak terhenti.
 const drawn = new Map();
@@ -596,10 +606,13 @@ $('tasks').addEventListener('click', async e => {
     return;
   }
   const b = e.target.closest('[data-copy]'); if (!b) return;
-  const [tid, seq] = b.dataset.copy.split(':').map(Number);
-  const s = tasks.find(t => t.id === tid)?.steps.find(x => x.seq === seq);
-  try { await navigator.clipboard.writeText(s.output); b.textContent = 'Disalin'; } catch { b.textContent = 'Tak dapat salin'; }
-  setTimeout(() => (b.textContent = 'Salin hasil'), 1500);
+  const [tid, seq, part] = b.dataset.copy.split(':');
+  const s = tasks.find(t => t.id === Number(tid))?.steps.find(x => x.seq === Number(seq));
+  if (!s) return;
+  const text = part === 'ready' ? s.parts?.ready : part !== undefined ? s.parts?.sections[Number(part)]?.text : s.output;
+  const label = b.dataset.label ??= b.textContent;
+  try { await navigator.clipboard.writeText(text || s.output); b.textContent = 'Disalin'; } catch { b.textContent = 'Tak dapat salin'; }
+  setTimeout(() => (b.textContent = label), 1500);
 });
 let refreshT;
 function refreshTasks() { clearTimeout(refreshT); refreshT = setTimeout(() => api('/api/tasks').then(j => { tasks = j.tasks; renderTasks(); }).catch(() => {}), 150); }

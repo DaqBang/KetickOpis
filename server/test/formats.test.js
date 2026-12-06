@@ -67,3 +67,44 @@ test('CEO tidak balas JSON: pelan sandaran pun dapat jenis tulisan', async () =>
   assert.equal(task.steps[0].agent, 'writer');
   assert.equal(task.steps[0].format, 'caption_fb');
 });
+
+import { structure, stepKey } from '../formats.js';
+
+test('pecah hasil Writer ikut label, dengan Markdown dan teks sebelum label', () => {
+  const r = structure('Ini caption:\n**CAPTION:**\nCCTV Tiandy!\n\nWhatsApp kami.\n\n## Hashtag: #cctv #tiandy', 'caption_ig');
+  assert.deepEqual(r.sections, [{ label: 'CAPTION', text: 'CCTV Tiandy!\n\nWhatsApp kami.' }, { label: 'HASHTAG', text: '#cctv #tiandy' }]);
+  assert.equal(r.ready, 'CCTV Tiandy!\n\nWhatsApp kami.\n\n#cctv #tiandy');
+  const ik = structure('TEKS UTAMA PENDEK: a\nTEKS UTAMA PANJANG:\nb\nTAJUK: t\nPENERANGAN: p\nBUTANG: Hubungi Kami', 'iklan');
+  assert.deepEqual(ik.sections.map(x => x.label), ['TEKS UTAMA PENDEK', 'TEKS UTAMA PANJANG', 'TAJUK', 'PENERANGAN', 'BUTANG']);
+  assert.equal(ik.ready, null);
+  assert.equal(structure('SKRIP:\nBABAK 1 (0-3s)\nVISUAL: rumah\nCAPTION: Jom pasang #cctv', 'skrip_video').ready, 'Jom pasang #cctv');
+  assert.equal(structure('tiada label langsung', 'caption_fb'), null);
+  assert.equal(structure('CAPTION: x', 'umum'), null);
+  assert.equal(structure('CAPTION: x', undefined), null);
+});
+
+test('Marketer terima teks siap post dari Writer', async () => {
+  const plan = '{"reply":"ok","steps":[{"agent":"writer","format":"caption_fb","task":"Caption"},{"agent":"marketer","task":"Post"}]}';
+  const store = makeStore(openDb(':memory:'));
+  const { saveSettings } = await import('../settings.js');
+  saveSettings(store, { company: {}, ceoPrompt: 'Kau CEO.', approval: { agents: [] } });
+  const calls = [];
+  let n = 0;
+  const runAgent = async (agent, msg) => {
+    calls.push({ agent, msg });
+    if (agent === 'ceo') return { text: n++ === 0 ? plan : '{"summary":"Siap","redo":[]}' };
+    return { text: agent === 'writer' ? 'CAPTION:\nPasang CCTV hari ini.\nHASHTAG:\n#cctv' : 'dipost' };
+  };
+  const office = createOffice({ store, runAgent });
+  const done = new Promise(res => office.bus.on('event', e => { if (e.type === 'task' && e.status === 'done') res(); }));
+  office.submit('Caption FB dan post');
+  await done;
+  const m = calls.find(c => c.agent === 'marketer').msg;
+  assert.match(m, /Teks siap guna dari Writer[^]*"""\nPasang CCTV hari ini\.\n\n#cctv\n"""/);
+});
+
+test('kunci hasil: Writer dibezakan ikut jenis tulisan', () => {
+  assert.equal(stepKey({ agent: 'writer', format: 'caption_ig' }), 'writer:caption_ig');
+  assert.equal(stepKey({ agent: 'writer' }), 'writer');
+  assert.equal(stepKey({ agent: 'editor', format: 'iklan' }), 'editor');
+});

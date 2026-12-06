@@ -3,7 +3,7 @@ import { AGENTS, WORKERS, ceoPrompt, workerPrompt, reviewPrompt, redoPrompt, fal
 import { pickJsonObject } from './openclaw.js';
 import { loadSettings } from './settings.js';
 import { classify } from './recovery.js';
-import { detectFormat, validFormat } from './formats.js';
+import { detectFormat, validFormat, stepKey } from './formats.js';
 
 // Pejabat: satu barisan tugasan. CEO rancang, kemudian agent bekerja ikut urutan.
 // `retryDelays`: jarak antara cubaan (ms). Ralat had penggunaan tunggu 4 kali lebih lama.
@@ -69,7 +69,7 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
     }
   }
   function inputFor(plan, i) {
-    for (let j = i - 1; j >= 0; j--) if (plan.steps[j].output !== undefined) return { agent: plan.steps[j].agent, output: plan.steps[j].output };
+    for (let j = i - 1; j >= 0; j--) if (plan.steps[j].output !== undefined) return { agent: plan.steps[j].agent, output: plan.steps[j].output, format: plan.steps[j].format };
     return null;
   }
 
@@ -113,7 +113,7 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
         }
         const input = inputFor(plan, i);
         const task = s.note ? `${s.task}\nCatatan pemilik semasa lulus: ${s.note}` : s.task;
-        s.output = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task }, instruction, input, settings, ctx?.latest[s.agent]), input?.agent || 'ceo', sk, s.format);
+        s.output = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task }, instruction, input, settings, ctx?.latest[stepKey(s)] ?? (s.agent === 'writer' ? undefined : ctx?.latest[s.agent])), input?.agent || 'ceo', sk, s.format);
         store.savePlan(id, plan);
       }
 
@@ -190,7 +190,8 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
     const history = [], latest = {};
     for (const p of store.chain(t.root_id, t.id)) {
       history.push({ id: p.id, instruction: p.instruction, summary: p.summary || p.reply || '', status: p.status });
-      for (const s of p.steps) if (s.status === 'done' && s.output) latest[s.agent] = s.output;
+      // Writer dengan jenis tulisan berbeza disimpan berasingan (contoh writer:caption_ig dan writer:broadcast_wa).
+      for (const s of p.steps) if (s.status === 'done' && s.output) latest[stepKey(s)] = s.output;
     }
     return { history, latest };
   }
