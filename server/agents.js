@@ -3,6 +3,7 @@ import { writerBlock, checkWriting, variantBlock } from './writer.js';
 import { formatBlock, formatList, structure, keyName } from './formats.js';
 import { editorBlock } from './editor.js';
 import { visualBlock, visualList } from './visuals.js';
+import { toolsBlock, wantsTools } from './editortools.js';
 
 // Senarai agent Ai Office. `id` mesti sama dengan id agent dalam OpenClaw
 // (`openclaw agents list`).
@@ -70,7 +71,7 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
     const n = settings?.writer?.variasi || 1;
     if (n > 1 && !step.single && step.format !== 'kalendar') p += variantBlock(n);
   }
-  if (step.agent === 'editor') p += visualBlock(step.format);
+  if (step.agent === 'editor') p += visualBlock(step.format) + (wantsTools(step) ? toolsBlock() : '');
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
   // Teks siap post dari Writer: Marketer dan Blaster guna terus, tanpa tulis semula.

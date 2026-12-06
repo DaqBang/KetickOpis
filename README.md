@@ -177,6 +177,27 @@ CEO pilih satu jenis visual untuk setiap langkah Editor (medan `format`). Kalau 
 | `video_reel` / `slideshow` | 1080 x 1920 (MP4) |
 | `video_landskap` | 1920 x 1080 (MP4) |
 
+## Alat video Editor
+
+`server/tools/hanan-video.mjs` membungkus ffmpeg supaya kerja video biasa jadi satu arahan. Ia memilih encoder yang ada pada peranti (`libx264`, `libopenh264`, `h264_mediacodec`, kemudian `mpeg4` dengan amaran), tidak pernah menimpa fail sedia ada (`nama-2.mp4`), dan mencetak `HASIL: <laluan>` pada baris akhir. Server menyalinnya ke `~/.openclaw/workspace-editor/tools/` setiap kali dihidupkan (jadi `office.sh update` dan `restart` sudah cukup), dan menambah cara guna pada tugasan Editor yang melibatkan video.
+
+```sh
+node ~/.openclaw/workspace-editor/tools/hanan-video.mjs <arahan> ...
+```
+
+| Arahan | Fungsi |
+|---|---|
+| `info <fail>` | Tempoh, saiz, FPS, ada audio atau tidak |
+| `trim <fail> <mula> <tamat\|+tempoh>` | Potong |
+| `compress <fail> [--mb 16] [--max 720]` | Mampat; `--mb` sasar saiz fail (contoh had WhatsApp) |
+| `concat <f1> <f2> ... [--size 1080x1920]` | Gabung klip berbeza saiz atau tanpa audio |
+| `audio <video> <muzik> [--vol 0.25]` | Tambah muzik latar, fade out di hujung |
+| `subs <video> <fail.srt>` | Bakar sarikata (perlu ffmpeg dengan libass) |
+| `convert <fail> <mp4\|gif\|mp3\|m4a\|wav\|jpg\|png>` | Tukar format atau ambil satu bingkai |
+| `slideshow <g1> <g2> ... [--sec 3] [--fade 0.6] [--size 1080x1920] [--music f]` | Gambar jadi video, peralihan lembut, latar kabur untuk gambar berbeza nisbah |
+
+Ujian hujung ke hujung dalam `server/test/hanan-video.test.js` guna ffmpeg sebenar dan dilangkau kalau ffmpeg tiada.
+
 ## Jenis tulisan Writer
 
 Setiap langkah Writer ada satu jenis tulisan. Jenis itu menentukan struktur dan had panjang hasil.

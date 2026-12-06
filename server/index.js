@@ -16,6 +16,7 @@ import { loadNames, saveName, DEFAULT_NAMES, NAME_MAX } from './names.js';
 import { loadWriter, saveWriter, WRITER_DEFAULTS, WRITER_FIELDS, WRITER_PROMPT_MAX, LANGS, EMOJIS } from './writer.js';
 import { loadEditor, saveEditor, EDITOR_DEFAULTS, EDITOR_FIELDS, EDITOR_PROMPT_MAX, GAYA } from './editor.js';
 import { VISUALS } from './visuals.js';
+import { installTools } from './editortools.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB = join(HERE, '..', 'web');
@@ -32,6 +33,11 @@ if (HOST !== '127.0.0.1' && HOST !== 'localhost' && !TOKEN) {
 const DB_FILE = process.env.DB_FILE || join(HERE, 'data', 'office.db');
 const store = makeStore(openDb(DB_FILE));
 const office = createOffice({ store, runAgent });
+// Alat video Editor: salin ke workspace Editor. Gagal pasang tidak menghentikan server.
+{
+  const t = installTools();
+  console.log(t.ok ? `Alat video Editor ${t.updated ? 'dipasang' : 'sedia'}: ${t.path}` : `Alat video Editor tidak dipasang: ${t.reason}`);
+}
 // Sesi WhatsApp disimpan sebelah pangkalan data (server/data/), jadi `office.sh update` tidak memadamnya.
 const wa = createWhatsApp({ office, store, authDir: join(dirname(DB_FILE), 'whatsapp-auth') });
 wa.start();
