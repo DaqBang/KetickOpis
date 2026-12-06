@@ -129,3 +129,46 @@ test('CEO diberi senarai jenis visual', async () => {
   assert.match(calls[0].msg, /ig_post \(Post Instagram\)/);
   assert.match(calls[0].msg, /slideshow/);
 });
+
+// ---------- Alat video Editor (editortools.js) ----------
+import { mkdtempSync, mkdirSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { installTools, toolsBlock, toolPath, wantsTools } from '../editortools.js';
+
+function withOc(fn) {
+  const oc = mkdtempSync(join(tmpdir(), 'oc-'));
+  const prev = process.env.OPENCLAW_HOME;
+  process.env.OPENCLAW_HOME = oc;
+  return Promise.resolve(fn(oc)).finally(() => { process.env.OPENCLAW_HOME = prev ?? ''; if (prev === undefined) delete process.env.OPENCLAW_HOME; rmSync(oc, { recursive: true, force: true }); });
+}
+
+test('pasang alat: tiada workspace Editor bermakna tidak dipasang, ada bermakna disalin dan dikemas kini', () => withOc(oc => {
+  assert.equal(installTools({ oc }).ok, false);
+  mkdirSync(join(oc, 'workspace-editor'));
+  const a = installTools({ oc });
+  assert.equal(a.ok, true);
+  assert.equal(a.updated, true);
+  assert.equal(a.path, toolPath(oc));
+  assert.ok(existsSync(a.path));
+  assert.equal(installTools({ oc }).updated, false);
+  writeFileSync(a.path, '// lama');
+  assert.equal(installTools({ oc }).updated, true);
+  assert.match(readFileSync(a.path, 'utf8'), /Alat video Hanan/);
+}));
+
+test('arahan alat hanya bila alat dipasang dan tugasan melibatkan video', () => withOc(async oc => {
+  assert.equal(toolsBlock(oc), '');
+  mkdirSync(join(oc, 'workspace-editor'));
+  installTools({ oc });
+  assert.match(toolsBlock(oc), /hanan-video\.mjs slideshow/);
+  assert.ok(wantsTools({ format: 'video_reel', task: 'Buat' }));
+  assert.ok(wantsTools({ format: 'poster', task: 'Tambah muzik pada klip' }));
+  assert.ok(!wantsTools({ format: 'poster', task: 'Buat poster promosi' }));
+
+  const plan = '{"reply":"ok","steps":[{"agent":"editor","task":"Buat video 20 saat","format":"video_reel"},{"agent":"editor","task":"Buat poster","format":"poster"}]}';
+  const { calls } = await run(plan, 'Buat kempen');
+  const eds = calls.filter(c => c.agent === 'editor');
+  assert.match(eds[0].msg, /Alat video siap guna/);
+  assert.doesNotMatch(eds[1].msg, /Alat video siap guna/);
+}));
