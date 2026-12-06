@@ -329,6 +329,42 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .rl small{color:var(--mut);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .hintsc{color:var(--mut);font-size:14px;margin:6px 2px 0}
 </style>
+<dialog class="setd" id="wrDlg" aria-labelledby="wrTitle">
+  <form id="wrForm" method="dialog">
+    <div class="seth"><h2 id="wrTitle">Tetapan Writer</h2><button class="x" type="button" id="wrClose" aria-label="Tutup">×</button></div>
+    <div class="setb2">
+      <fieldset>
+        <legend>Gaya tulisan</legend>
+        <p class="hint">Writer ikut tetapan ini untuk semua caption, iklan dan skrip. Agent lain tidak terima tetapan ini.</p>
+        <div class="row2">
+          <div class="fld"><label for="wrLang">Bahasa</label><select id="wrLang"></select></div>
+          <div class="fld"><label for="wrEmoji">Emoji</label><select id="wrEmoji"></select></div>
+        </div>
+        <div class="fld"><label for="wr-nada">Nada</label><textarea id="wr-nada" data-w="nada" maxlength="500" rows="2" placeholder="Cth: Mesra, yakin dan jujur. Jangan hard-sell."></textarea></div>
+        <div class="fld"><label for="wr-cta">Ajakan bertindak (CTA)</label><input id="wr-cta" data-w="cta" maxlength="300" placeholder="Cth: WhatsApp kami sekarang di 01x-xxx xxxx untuk sebut harga percuma"></div>
+        <div class="fld"><label for="wr-hashtag">Hashtag tetap</label><input id="wr-hashtag" data-w="hashtag" maxlength="300" placeholder="Cth: #DBSmarthome #CCTVTiandy #CCTVJohor"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Perkataan</legend>
+        <p class="hint">Satu perkataan atau frasa setiap baris (atau pisah dengan koma). Selepas Writer siap, sistem semak sendiri dan beritahu CEO kalau ada perkataan larangan, supaya CEO suruh Writer baiki.</p>
+        <div class="fld"><label for="wr-wajib">Perkataan wajib</label><textarea id="wr-wajib" data-w="wajib" maxlength="1000" rows="3" placeholder="Cth:&#10;Tiandy&#10;pemasangan profesional"></textarea></div>
+        <div class="fld"><label for="wr-larangan">Perkataan larangan</label><textarea id="wr-larangan" data-w="larangan" maxlength="1000" rows="3" placeholder="Cth:&#10;paling murah&#10;terbaik di Malaysia&#10;dijamin 100%"></textarea></div>
+      </fieldset>
+      <fieldset>
+        <legend>Prompt Writer</legend>
+        <p class="hint">Cara Writer berfikir dan menulis. Gaya di atas ditambah sendiri oleh sistem selepas prompt ini.</p>
+        <div class="fld"><label for="wrPrompt">Prompt</label><textarea id="wrPrompt" class="big" spellcheck="false"></textarea><span class="cnt" id="wrCnt"></span></div>
+        <div><button class="btn2" type="button" id="wrReset">Guna prompt asal</button></div>
+      </fieldset>
+    </div>
+    <div class="setf">
+      <span class="smsg" id="wrMsg" role="status"></span>
+      <button class="btn2" type="button" id="wrCancel">Batal</button>
+      <button class="go" type="submit" id="wrSave">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog class="setd agd" id="agDlg" aria-labelledby="agTitle">
   <form method="dialog">
     <div class="seth"><h2 id="agTitle">Agent</h2><button class="x" type="button" id="agClose" aria-label="Tutup">×</button></div>
@@ -743,6 +779,55 @@ $('setForm').addEventListener('submit', async e => {
   $('setSave').disabled = false;
 });
 
+// ---------- Tetapan Writer ----------
+let wrDef = null, wrMax = 6000, wrDirty = false;
+function wrCount() { const n = $('wrPrompt').value.length; $('wrCnt').textContent = n + ' / ' + wrMax; $('wrCnt').classList.toggle('over', n > wrMax); }
+const opts = (o, v) => Object.entries(o).map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('');
+async function openWriter() {
+  const m = $('wrMsg');
+  m.textContent = 'Memuatkan…'; m.classList.remove('bad');
+  $('wrDlg').showModal();
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
+  try {
+    const j = await api('/api/writer', { signal: ctl.signal });
+    wrDef = j.defaults; wrMax = j.promptMax || wrMax;
+    const w = j.writer;
+    $('wrLang').innerHTML = opts(j.langs, w.bahasa);
+    $('wrEmoji').innerHTML = opts({ tiada: 'Tiada emoji', sikit: 'Sedikit (1–3)', banyak: 'Banyak' }, w.emoji);
+    for (const el of $('wrForm').querySelectorAll('[data-w]')) el.value = w[el.dataset.w] || '';
+    $('wrPrompt').value = w.prompt;
+    wrCount(); wrDirty = false; m.textContent = '';
+  } catch (err) {
+    m.classList.add('bad');
+    m.textContent = err.name === 'AbortError' ? 'Server tidak menjawab. Semak: bash office.sh status'
+      : /Tiada laluan/.test(err.message) ? 'Server masih kod lama. Jalankan: bash office.sh restart'
+      : 'Tak dapat baca tetapan: ' + err.message;
+  } finally { clearTimeout(to); }
+}
+function closeWriter() { if (wrDirty && !confirm('Perubahan belum disimpan. Tutup juga?')) return; $('wrDlg').close(); }
+$('wrClose').addEventListener('click', closeWriter);
+$('wrCancel').addEventListener('click', closeWriter);
+$('wrDlg').addEventListener('cancel', e => { if (wrDirty) { e.preventDefault(); closeWriter(); } });
+$('wrForm').addEventListener('input', () => { wrDirty = true; wrCount(); });
+$('wrForm').addEventListener('change', () => { wrDirty = true; });
+$('wrReset').addEventListener('click', () => {
+  if (!wrDef) return;
+  if ($('wrPrompt').value !== wrDef.prompt && !confirm('Ganti prompt Writer dengan prompt asal?')) return;
+  $('wrPrompt').value = wrDef.prompt; wrDirty = true; wrCount();
+  $('wrMsg').textContent = 'Prompt asal diisi. Tekan Simpan untuk guna.'; $('wrMsg').classList.remove('bad');
+});
+$('wrForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = { prompt: $('wrPrompt').value, bahasa: $('wrLang').value, emoji: $('wrEmoji').value };
+  for (const el of $('wrForm').querySelectorAll('[data-w]')) body[el.dataset.w] = el.value;
+  $('wrSave').disabled = true; $('wrMsg').textContent = 'Menyimpan…'; $('wrMsg').classList.remove('bad');
+  try {
+    await api('/api/writer', { method: 'PUT', body: JSON.stringify(body) });
+    wrDirty = false; $('wrMsg').textContent = 'Disimpan. Terpakai mulai tugasan seterusnya.';
+  } catch (err) { $('wrMsg').textContent = 'Gagal simpan: ' + err.message; $('wrMsg').classList.add('bad'); }
+  $('wrSave').disabled = false;
+});
+
 // ---------- WhatsApp ----------
 const WAS = {
   off: ['', 'Dimatikan'], missing: ['bad', 'Pakej WhatsApp belum dipasang'], unpaired: ['warn', 'Belum disambung. Masukkan nombor bot untuk dapatkan kod.'],
@@ -803,14 +888,15 @@ function openAgent(id) {
   agOpen = id;
   const a = LOOK[id];
   $('agTitle').innerHTML = `<span style="color:${a.c}">${esc(NAME[id])}</span><small>${esc({ ceo: 'Terima arahan, rancang, agih dan semak kerja pasukan', writer: 'Copywriting: caption, iklan, skrip', editor: 'Poster dan video', marketer: 'Jadual dan post ke media sosial', blaster: 'Balas mesej pelanggan' }[id])}</small>`;
-  $('agSet').classList.toggle('hide', id !== 'ceo');
+  $('agSet').classList.toggle('hide', id !== 'ceo' && id !== 'writer');
+  $('agSet').textContent = id === 'writer' ? '⚙ Tetapan Writer' : '⚙ Tetapan CEO';
   $('agBody').innerHTML = '<p class="hint">Memuatkan…</p>';
   $('agDlg').showModal();
   loadAgent();
 }
 $('agDlg').addEventListener('close', () => { agOpen = null; });
 for (const b of ['agClose', 'agDone']) $(b).addEventListener('click', () => $('agDlg').close());
-$('agSet').addEventListener('click', () => { $('agDlg').close(); openSettings(); });
+$('agSet').addEventListener('click', () => { const id = agOpen; $('agDlg').close(); id === 'writer' ? openWriter() : openSettings(); });
 $('agBody').addEventListener('click', e => {
   const g = e.target.closest('[data-goto]'); if (!g) return;
   $('agDlg').close();

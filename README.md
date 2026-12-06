@@ -141,6 +141,18 @@ Tetapan disimpan dalam `server/data/office.db`, jadi `office.sh update` tidak me
 
 API: `GET /api/settings`, `PUT /api/settings`, dan `POST /api/tasks/:id/approve` dengan `{"approve": true|false, "note": "..."}`.
 
+## Tetapan Writer
+
+Tekan watak **Writer** di pejabat, kemudian **⚙ Tetapan Writer**. Hanya Writer menerima tetapan ini; agent lain tidak.
+
+- **Bahasa**: BM santai, BM formal, BM rojak (campur sedikit Inggeris) atau English. Kalau arahan minta bahasa lain, Writer ikut arahan.
+- **Emoji**: tiada, sedikit (1 hingga 3) atau banyak.
+- **Nada**, **CTA** tetap (contoh nombor WhatsApp) dan **hashtag tetap** (untuk post media sosial sahaja).
+- **Perkataan wajib** dan **perkataan larangan**: satu setiap baris atau dipisah koma. Selepas Writer siap, server semak hasil (perkataan penuh, tidak kira huruf besar) dan beritahu CEO dalam semakan. Kalau ada perkataan larangan, CEO minta Writer baiki. Ini perlukan Semakan CEO dihidupkan.
+- **Prompt Writer**: boleh diedit. Butang **Guna prompt asal** isi semula prompt default.
+
+API: `GET /api/writer` dan `PUT /api/writer`. Disimpan dalam SQLite dengan kunci `writer`, berasingan dari Tetapan CEO.
+
 ## WhatsApp CEO
 
 Beri arahan kepada CEO melalui WhatsApp bila berada di luar rumah. Server Ai Office login sebagai **peranti terpaut** kepada satu nombor WhatsApp bot, sama macam WhatsApp Web, menggunakan pustaka [Baileys](https://github.com/WhiskeySockets/Baileys).

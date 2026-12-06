@@ -10,6 +10,7 @@ import { runAgent } from './openclaw.js';
 import { extractFiles, resolveAllowed, saveToShared } from './files.js';
 import { loadSettings, saveSettings, DEFAULTS, COMPANY_FIELDS, PROMPT_MAX } from './settings.js';
 import { createWhatsApp, saveWaSettings } from './whatsapp.js';
+import { loadWriter, saveWriter, WRITER_DEFAULTS, WRITER_FIELDS, WRITER_PROMPT_MAX, LANGS, EMOJIS } from './writer.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB = join(HERE, '..', 'web');
@@ -71,6 +72,12 @@ const server = createServer(async (req, res) => {
       }
       if (req.method === 'PUT' && url.pathname === '/api/settings') {
         return json(res, 200, { settings: saveSettings(store, await body(req, 80000)) });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/writer') {
+        return json(res, 200, { writer: loadWriter(store), defaults: WRITER_DEFAULTS, fields: WRITER_FIELDS, promptMax: WRITER_PROMPT_MAX, langs: LANGS, emojis: EMOJIS });
+      }
+      if (req.method === 'PUT' && url.pathname === '/api/writer') {
+        return json(res, 200, { writer: saveWriter(store, await body(req, 40000)) });
       }
       if (req.method === 'GET' && url.pathname === '/api/whatsapp') return json(res, 200, wa.status());
       if (req.method === 'PUT' && url.pathname === '/api/whatsapp') {
