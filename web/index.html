@@ -137,7 +137,11 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .fdoc{display:block;padding:18px;text-align:center;font-weight:700;color:var(--ink)}
 .fcard figcaption{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;align-items:center;padding:8px 10px;font-size:13px}
 .fcard figcaption span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 100px}
-.dl{background:var(--acc);color:#fff;border-radius:8px;padding:6px 12px;font-weight:700;text-decoration:none;min-height:32px;display:inline-flex;align-items:center}
+.fact{display:flex;gap:6px;flex-wrap:wrap}
+.dl,.sh{border:0;border-radius:8px;padding:6px 12px;font-weight:700;min-height:36px;font-size:13px}
+.dl{background:var(--acc);color:#fff}.sh{background:var(--wall);color:#fff}
+.dl:disabled,.sh:disabled{opacity:.6}
+.fmsg{flex-basis:100%;color:var(--mut);font-size:12px;overflow-wrap:anywhere}.fmsg:empty{display:none}
 .cp{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;min-height:32px;padding:2px 10px;font-size:13px;margin-top:6px}
 .log{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;max-height:520px;overflow-y:auto}
 .log li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;padding:9px 14px;border-bottom:1px solid var(--line);font-size:15px}
@@ -252,6 +256,7 @@ function describe(e) {
 }
 
 const STL = { queued: 'Menunggu', planning: 'CEO merancang', running: 'Sedang dibuat', done: 'Siap', error: 'Gagal' };
+const CAN_SHARE = (() => { try { return !!navigator.canShare?.({ files: [new File(['x'], 'x.png', { type: 'image/png' })] }); } catch { return false; } })();
 const fileUrl = (f, dl) => '/api/file?path=' + encodeURIComponent(f.path) + (dl ? '&download=1' : '') + (TOKEN ? '&token=' + encodeURIComponent(TOKEN) : '');
 const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 function filesHtml(files) {
@@ -261,7 +266,9 @@ function filesHtml(files) {
       : f.kind === 'video' ? `<video src="${esc(fileUrl(f))}" controls preload="metadata" playsinline></video>`
       : f.kind === 'audio' ? `<audio src="${esc(fileUrl(f))}" controls preload="none"></audio>`
       : `<a class="fdoc" href="${esc(fileUrl(f))}" target="_blank" rel="noopener">Buka fail</a>`}
-    <figcaption><span title="${esc(f.path)}">${esc(f.name)} · ${size(f.size)}</span><a class="dl" href="${esc(fileUrl(f, 1))}" download="${esc(f.name)}">Muat turun</a></figcaption>
+    <figcaption><span title="${esc(f.path)}">${esc(f.name)} · ${size(f.size)}</span>
+      <span class="fact"><button type="button" class="dl" data-save="${esc(f.path)}">Simpan ke tablet</button>${CAN_SHARE ? `<button type="button" class="sh" data-share="${esc(f.path)}" data-name="${esc(f.name)}">Kongsi</button>` : ''}</span>
+      <small class="fmsg" role="status"></small></figcaption>
   </figure>`).join('')}</div>`;
 }
 function taskHtml(t, open) {
@@ -303,6 +310,23 @@ function renderTasks() {
   for (const el of [...box.querySelectorAll('details[data-id]')]) if (!keep.has(el.dataset.id)) { el.remove(); drawn.delete(el.dataset.id); }
 }
 $('tasks').addEventListener('click', async e => {
+  const sv = e.target.closest('[data-save]'), sh = e.target.closest('[data-share]');
+  if (sv || sh) {
+    const b = sv || sh, msg = b.closest('figcaption').querySelector('.fmsg');
+    b.disabled = true; msg.textContent = sv ? 'Menyimpan…' : 'Menyediakan…';
+    try {
+      if (sv) {
+        const r = await api('/api/file/save', { method: 'POST', body: JSON.stringify({ path: b.dataset.save }) });
+        msg.textContent = 'Disimpan: Download/AiOffice/' + r.name;
+      } else {
+        const blob = await (await fetch(fileUrl({ path: b.dataset.share }))).blob();
+        await navigator.share({ files: [new File([blob], b.dataset.name, { type: blob.type })], title: b.dataset.name });
+        msg.textContent = '';
+      }
+    } catch (err) { msg.textContent = err.name === 'AbortError' ? '' : (sv ? 'Gagal: ' : 'Tak dapat kongsi: ') + err.message; }
+    b.disabled = false;
+    return;
+  }
   const b = e.target.closest('[data-copy]'); if (!b) return;
   const [tid, seq] = b.dataset.copy.split(':').map(Number);
   const s = tasks.find(t => t.id === tid)?.steps.find(x => x.seq === seq);

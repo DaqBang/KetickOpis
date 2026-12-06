@@ -7,7 +7,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { openDb, makeStore } from './db.js';
 import { createOffice } from './office.js';
 import { runAgent } from './openclaw.js';
-import { extractFiles, resolveAllowed } from './files.js';
+import { extractFiles, resolveAllowed, saveToShared } from './files.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB = join(HERE, '..', 'web');
@@ -50,6 +50,11 @@ const server = createServer(async (req, res) => {
       if (req.method === 'GET' && url.pathname === '/api/agents') return json(res, 200, { agents: office.agents(), queued: office.queued() });
       if (req.method === 'GET' && url.pathname === '/api/tasks') return json(res, 200, { tasks: store.tasks(50).map(withFiles) });
       if (req.method === 'GET' && url.pathname === '/api/file') return sendFile(req, res, url);
+      if (req.method === 'POST' && url.pathname === '/api/file/save') {
+        const { path } = await body(req);
+        try { return json(res, 200, saveToShared(path)); }
+        catch (e) { return json(res, e.code === 404 || e.code === 403 ? e.code : 500, { error: e.message }); }
+      }
       if (req.method === 'GET' && url.pathname === '/api/events') return json(res, 200, { events: store.events(60) });
       if (req.method === 'POST' && url.pathname === '/api/tasks') {
         const { instruction } = await body(req);
@@ -84,7 +89,10 @@ function sendFile(req, res, url) {
     'x-content-type-options': 'nosniff',
     'content-security-policy': "sandbox; default-src 'none'; img-src 'self'; media-src 'self'",
   };
-  if (url.searchParams.get('download')) head['content-disposition'] = `attachment; filename="${f.name.replace(/[^\w.-]/g, '_')}"`;
+  if (url.searchParams.get('download')) {
+    head['content-disposition'] = `attachment; filename="${f.name.replace(/[^\w.-]/g, '_')}"`;
+    delete head['content-security-policy'];
+  }
   // Julat bait supaya video boleh dicari (seek) dalam pelayar.
   const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
   if (m && f.size > 0) {

@@ -1,4 +1,4 @@
-import { realpathSync, statSync, readdirSync } from 'node:fs';
+import { realpathSync, statSync, readdirSync, copyFileSync, existsSync, mkdirSync as mkdirP, constants as FS } from 'node:fs';
 import { join, resolve, sep, extname, basename } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -54,4 +54,25 @@ export function extractFiles(text, opts) {
     if (out.length >= 12) break;
   }
   return out;
+}
+
+// Salin fail workspace ke storan kongsi tablet supaya nampak dalam File Manager dan Galeri.
+// Destinasi tetap (SAVE_DIR), nama dibersihkan, dan fail sedia ada tidak ditimpa.
+export function saveToShared(p, { saveDir = process.env.SAVE_DIR || '/sdcard/Download/AiOffice', ...opts } = {}) {
+  const f = resolveAllowed(p, opts);
+  if (!f) throw Object.assign(new Error('Fail tiada atau tidak dibenarkan'), { code: 404 });
+  const clean = f.name.replace(/[^\w.-]/g, '_');
+  const dot = clean.lastIndexOf('.');
+  const stem = dot > 0 ? clean.slice(0, dot) : clean, ext = dot > 0 ? clean.slice(dot) : '';
+  try {
+    mkdirP(saveDir, { recursive: true });
+    let dest = join(saveDir, clean);
+    for (let i = 2; existsSync(dest) && i < 1000; i++) dest = join(saveDir, `${stem}-${i}${ext}`);
+    copyFileSync(f.real, dest, FS.COPYFILE_EXCL);
+    return { saved: dest, name: basename(dest) };
+  } catch (e) {
+    if (e.code === 'EACCES' || e.code === 'EPERM' || e.code === 'ENOENT' || e.code === 'EROFS')
+      throw Object.assign(new Error('App OpenClaw belum ada izin storan. Buka Tetapan > App > OpenClaw > Permissions, benarkan "Files and media" atau "All files access", kemudian cuba lagi.'), { code: 403 });
+    throw e;
+  }
 }

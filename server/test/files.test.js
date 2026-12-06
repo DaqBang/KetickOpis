@@ -46,3 +46,23 @@ test('cari laluan dalam teks balasan agent (markdown, backtick, berulang)', () =
   assert.equal(files[0].name, 'p.png');
   assert.equal(files[0].path, full);
 });
+
+import { saveToShared } from '../files.js';
+import { readFileSync, existsSync, chmodSync } from 'node:fs';
+
+test('simpan ke storan kongsi: salin, tidak timpa, tolak fail luar, izin ditolak', () => {
+  const { home, ocHome, opts } = setup();
+  const saveDir = join(home, 'Download', 'AiOffice');
+  const src = join(ocHome, 'workspace-editor', 'poster', 'p.png');
+  const a = saveToShared(src, { ...opts, saveDir });
+  assert.equal(a.name, 'p.png');
+  assert.equal(readFileSync(a.saved, 'utf8'), 'png');
+  const b = saveToShared(src, { ...opts, saveDir });
+  assert.equal(b.name, 'p-2.png');
+  assert.throws(() => saveToShared(join(ocHome, 'agents', 'ceo', 'secret.json'), { ...opts, saveDir }), e => e.code === 404);
+  if (process.getuid?.() !== 0) {
+    const ro = join(home, 'ro'); mkdirSync(ro); chmodSync(ro, 0o500);
+    assert.throws(() => saveToShared(src, { ...opts, saveDir: join(ro, 'x') }), e => e.code === 403);
+  }
+  assert.ok(!existsSync(join(saveDir, 'secret.json')));
+});
