@@ -49,7 +49,7 @@ export function workerPrompt(step, instruction, previous, settings) {
 const clip = (t, n = 4000) => (t.length > n ? t.slice(0, n) + '\n[... dipotong]' : t);
 
 // Semakan CEO selepas semua langkah siap. Bahagian format JSON tetap, tidak boleh diedit.
-export function reviewPrompt(instruction, results, settings = DEFAULTS, canRedo = true) {
+export function reviewPrompt(instruction, results, settings = DEFAULTS, canRedo = true, rejected = []) {
   const work = results.map((r, i) => `Langkah ${i + 1} (${r.agent}): ${r.task}\nHasil:\n"""\n${clip(r.output)}\n"""`).join('\n\n');
   let p = `${settings.review?.prompt || DEFAULTS.review.prompt}
 
@@ -62,7 +62,7 @@ Hasil kerja pasukan:
 
 ${work}
 
-`;
+${rejected.length ? 'Langkah yang DITOLAK oleh pemilik (tidak dijalankan):\n' + rejected.map(r => `- ${r.agent}: ${r.task}${r.note ? ' (sebab: ' + r.note + ')' : ''}`).join('\n') + '\n\n' : ''}`;
   p += canRedo
     ? `Balas HANYA dengan JSON, tanpa teks lain, ikut bentuk ini:
 {"summary":"laporan ringkas kepada pemilik dalam Bahasa Malaysia","redo":[{"step":1,"feedback":"apa yang perlu dibaiki, dengan jelas"}]}

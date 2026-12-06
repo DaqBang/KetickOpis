@@ -114,13 +114,14 @@ Tekan butang **⚙ Tetapan CEO** di bahagian atas PWA. Ada dua bahagian:
 
 - **Profil syarikat**: nama, perniagaan, produk dan harga, kawasan, cara hubungi, pelanggan sasaran, gaya bahasa dan nota lain. CEO dan semua agent baca profil ini dalam setiap tugasan. Ruangan kosong tidak dihantar kepada agent.
 - **Prompt CEO**: cara CEO berfikir dan agihkan kerja. Boleh diedit bila-bila masa. Butang **Guna prompt asal** isi semula prompt default.
+- **Kelulusan**: agent yang perlu kelulusan pemilik sebelum mula kerja. Default: Marketer dan Blaster, sebab kerja mereka keluar kepada orang lain. Tugasan berhenti dengan status **Tunggu kelulusan**. Tekan **Lulus** (boleh tambah catatan untuk agent) atau **Tolak** pada kad tugasan, atau balas `lulus 12` / `tolak 12 sebab` di WhatsApp. Tugasan lain terus berjalan sementara menunggu, dan tugasan yang menunggu tidak hilang walaupun server dihidupkan semula. Kalau ditolak, agent itu tidak jalan dan CEO dimaklumkan dalam semakan.
 - **Semakan CEO**: hidup atau mati, bilangan pusingan pembetulan (0 hingga 2, default 1), dan prompt semakan yang boleh diedit. Setiap pusingan tambah satu panggilan agent dan satu panggilan CEO.
 
 Format jawapan JSON CEO (pelan dan semakan) tidak termasuk dalam prompt yang boleh diedit. Server tambah format itu sendiri, jadi pelan CEO tetap boleh dibaca walaupun prompt ditukar.
 
 Tetapan disimpan dalam `server/data/office.db`, jadi `office.sh update` tidak memadamnya. Perubahan terpakai mulai tugasan seterusnya. Tugasan yang sedang berjalan guna tetapan lama.
 
-API: `GET /api/settings` dan `PUT /api/settings`.
+API: `GET /api/settings`, `PUT /api/settings`, dan `POST /api/tasks/:id/approve` dengan `{"approve": true|false, "note": "..."}`.
 
 ## WhatsApp CEO
 
@@ -139,6 +140,7 @@ Cara guna:
 - Hantar arahan kepada bot dari nombor kau, contohnya "Tulis caption Facebook pakej CCTV 4 kamera". Bot balas dengan nombor tugasan.
 - Bila tugasan siap, bot hantar **Laporan CEO**, hasil setiap agent, dan fail seperti poster atau video (paling banyak 6 fail, setiap satu tidak melebihi 60 MB).
 - `status`: siapa sedang bekerja. `menu`: cara guna.
+- Bila tugasan perlukan kelulusan (termasuk tugasan dari PWA), bot hantar apa yang agent akan buat dan hasil langkah sebelumnya. Balas `lulus 12`, `lulus 12 post pukul 8 malam` atau `tolak 12 harga belum muktamad`. Kalau hanya satu tugasan menunggu, `lulus` atau `tolak` tanpa nombor pun boleh.
 - Mesej dari nombor lain, mesej kumpulan dan status diabaikan tanpa balasan.
 
 Perkara penting:

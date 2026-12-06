@@ -41,7 +41,9 @@ export function openDb(file) {
     );
   `);
   // Lajur baharu untuk pangkalan data lama.
-  if (!db.prepare('PRAGMA table_info(tasks)').all().some(c => c.name === 'summary')) db.exec('ALTER TABLE tasks ADD COLUMN summary TEXT');
+  const cols = db.prepare('PRAGMA table_info(tasks)').all().map(c => c.name);
+  if (!cols.includes('summary')) db.exec('ALTER TABLE tasks ADD COLUMN summary TEXT');
+  if (!cols.includes('plan')) db.exec('ALTER TABLE tasks ADD COLUMN plan TEXT');
   // Tugasan yang tergantung masa server mati: tandakan gagal supaya tidak kekal "running".
   db.exec(`UPDATE tasks SET status='error', error='Server dimulakan semula semasa tugasan berjalan' WHERE status IN ('queued','planning','running','reviewing');
            UPDATE steps SET status='error', error='Server dimulakan semula' WHERE status IN ('queued','running');`);
@@ -53,6 +55,8 @@ export function makeStore(db) {
     insTask: db.prepare('INSERT INTO tasks (instruction) VALUES (?)'),
     setTask: db.prepare("UPDATE tasks SET status=?, reply=COALESCE(?, reply), summary=COALESCE(?, summary), error=?, updated_at=datetime('now') WHERE id=?"),
     getTask: db.prepare('SELECT * FROM tasks WHERE id=?'),
+    savePlan: db.prepare("UPDATE tasks SET plan=?, updated_at=datetime('now') WHERE id=?"),
+    byStatus: db.prepare('SELECT * FROM tasks WHERE status=? ORDER BY id'),
     listTasks: db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT ?'),
     insStep: db.prepare('INSERT INTO steps (task_id, seq, agent, task) VALUES (?,?,?,?)'),
     startStep: db.prepare("UPDATE steps SET status='running', started_at=datetime('now') WHERE id=?"),
@@ -71,6 +75,8 @@ export function makeStore(db) {
       const t = q.getTask.get(id);
       return t && { ...t, steps: q.stepsOf.all(id) };
     },
+    savePlan: (id, plan) => q.savePlan.run(JSON.stringify(plan), id),
+    tasksByStatus: status => q.byStatus.all(status).map(t => ({ ...t, steps: q.stepsOf.all(t.id) })),
     tasks: (limit = 50) => q.listTasks.all(limit).map(t => ({ ...t, steps: q.stepsOf.all(t.id) })),
     addStep: (taskId, seq, agent, task) => Number(q.insStep.run(taskId, seq, agent, task).lastInsertRowid),
     startStep: id => q.startStep.run(id),

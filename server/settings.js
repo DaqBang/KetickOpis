@@ -33,7 +33,10 @@ export const DEFAULTS = {
   },
   ceoPrompt: DEFAULT_CEO_PROMPT,
   review: { enabled: true, maxRounds: 1, prompt: DEFAULT_REVIEW_PROMPT },
+  // Agent yang kerjanya keluar kepada orang lain: perlu kelulusan pemilik dulu.
+  approval: { agents: ['marketer', 'blaster'] },
 };
+export const APPROVABLE = ['writer', 'editor', 'marketer', 'blaster'];
 export const REVIEW_MAX_ROUNDS = 2;
 
 export function loadSettings(store) {
@@ -46,6 +49,7 @@ export function loadSettings(store) {
       maxRounds: Number.isInteger(saved.review?.maxRounds) ? saved.review.maxRounds : DEFAULTS.review.maxRounds,
       prompt: typeof saved.review?.prompt === 'string' && saved.review.prompt.trim() ? saved.review.prompt : DEFAULTS.review.prompt,
     },
+    approval: { agents: Array.isArray(saved.approval?.agents) ? saved.approval.agents.filter(a => APPROVABLE.includes(a)) : DEFAULTS.approval.agents },
   };
 }
 
@@ -71,7 +75,10 @@ export function saveSettings(store, input) {
   if (!Number.isInteger(review.maxRounds) || review.maxRounds < 0 || review.maxRounds > REVIEW_MAX_ROUNDS) throw new Error(`Bilangan pembetulan mesti 0 hingga ${REVIEW_MAX_ROUNDS}`);
   if (!review.prompt) throw new Error('Prompt semakan kosong. Tekan "Guna prompt asal" untuk isi semula.');
   if (review.prompt.length > PROMPT_MAX) throw new Error(`Prompt semakan terlalu panjang (had ${PROMPT_MAX} aksara)`);
-  store.setSetting('ceo', { company, ceoPrompt, review });
+  const agents = input.approval?.agents;
+  if (agents !== undefined && (!Array.isArray(agents) || agents.some(a => !APPROVABLE.includes(a)))) throw new Error('Senarai agent kelulusan tidak sah');
+  const approval = { agents: agents === undefined ? loadSettings(store).approval.agents : [...new Set(agents)] };
+  store.setSetting('ceo', { company, ceoPrompt, review, approval });
   return loadSettings(store);
 }
 
