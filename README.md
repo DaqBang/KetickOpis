@@ -106,6 +106,14 @@ Buka `http://<IP-tablet>:3000/?token=<token>` sekali di telefon. Selepas itu tok
 | `OPENCLAW_TIMEOUT` | `600` | Had masa satu giliran agent, dalam saat |
 | `DB_FILE` | `server/data/office.db` | Lokasi SQLite |
 
+## Fail yang dihasilkan agent
+
+Fail yang agent hasilkan (poster, video, audio, PDF) disimpan dalam folder workspace agent itu, contohnya `~/.openclaw/workspace-editor/`. Folder ni berada dalam storan peribadi app OpenClaw, jadi File Manager Android tidak boleh membukanya.
+
+Untuk melihat fail tu, buka Ai Office. Bila hasil kerja agent menyebut laluan fail dalam workspace, PWA akan tunjuk pratonton (gambar, video atau audio) bersama butang **Muat turun**. Fail yang dimuat turun akan masuk ke folder Download tablet.
+
+Keselamatan: `/api/file` hanya membuka fail dalam folder `~/.openclaw/workspace*`, dan hanya jenis gambar, video, audio, PDF dan teks. Fail auth dan config OpenClaw tidak boleh dibuka. Symlink yang menghala keluar dari workspace dan laluan `..` juga ditolak.
+
 ## Ujian
 
 ```sh

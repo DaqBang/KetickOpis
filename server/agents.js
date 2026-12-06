@@ -32,6 +32,7 @@ export function workerPrompt(step, instruction, previous) {
   let p = `Arahan asal pemilik: "${instruction}"\n\nTugasan kau: ${step.task}`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
   p += '\n\nBalas dengan hasil kerja kau sahaja, dalam Bahasa Malaysia kecuali diminta lain.';
+  p += '\nKalau kau hasilkan fail (gambar, video, audio, PDF), simpan dalam folder workspace kau dan tulis laluan penuh setiap fail dalam balasan, supaya pemilik boleh lihat dan muat turun dari Ai Office.';
   return p;
 }
 

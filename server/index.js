@@ -1,11 +1,13 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
 import { join, normalize, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
 import { openDb, makeStore } from './db.js';
 import { createOffice } from './office.js';
 import { runAgent } from './openclaw.js';
+import { extractFiles, resolveAllowed } from './files.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB = join(HERE, '..', 'web');
@@ -46,7 +48,8 @@ const server = createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) {
       if (!authed(req, url)) return json(res, 401, { error: 'Token salah' });
       if (req.method === 'GET' && url.pathname === '/api/agents') return json(res, 200, { agents: office.agents(), queued: office.queued() });
-      if (req.method === 'GET' && url.pathname === '/api/tasks') return json(res, 200, { tasks: store.tasks(50) });
+      if (req.method === 'GET' && url.pathname === '/api/tasks') return json(res, 200, { tasks: store.tasks(50).map(withFiles) });
+      if (req.method === 'GET' && url.pathname === '/api/file') return sendFile(req, res, url);
       if (req.method === 'GET' && url.pathname === '/api/events') return json(res, 200, { events: store.events(60) });
       if (req.method === 'POST' && url.pathname === '/api/tasks') {
         const { instruction } = await body(req);
@@ -55,7 +58,7 @@ const server = createServer(async (req, res) => {
       const m = url.pathname.match(/^\/api\/tasks\/(\d+)$/);
       if (req.method === 'GET' && m) {
         const t = store.task(Number(m[1]));
-        return t ? json(res, 200, { task: t }) : json(res, 404, { error: 'Tiada tugasan itu' });
+        return t ? json(res, 200, { task: withFiles(t) }) : json(res, 404, { error: 'Tiada tugasan itu' });
       }
       if (req.method === 'GET' && url.pathname === '/api/stream') return stream(req, res);
       return json(res, 404, { error: 'Tiada laluan itu' });
@@ -65,6 +68,37 @@ const server = createServer(async (req, res) => {
     json(res, 400, { error: e.message });
   }
 });
+
+// Lampirkan fail yang disebut dalam hasil setiap langkah (hanya yang wujud dalam workspace OpenClaw).
+function withFiles(t) {
+  return { ...t, steps: t.steps.map(s => ({ ...s, files: s.output ? extractFiles(s.output) : [] })) };
+}
+
+function sendFile(req, res, url) {
+  const f = resolveAllowed(url.searchParams.get('path') || '');
+  if (!f) return json(res, 404, { error: 'Fail tiada atau tidak dibenarkan' });
+  const head = {
+    'content-type': f.type,
+    'accept-ranges': 'bytes',
+    'cache-control': 'private, max-age=60',
+    'x-content-type-options': 'nosniff',
+    'content-security-policy': "sandbox; default-src 'none'; img-src 'self'; media-src 'self'",
+  };
+  if (url.searchParams.get('download')) head['content-disposition'] = `attachment; filename="${f.name.replace(/[^\w.-]/g, '_')}"`;
+  // Julat bait supaya video boleh dicari (seek) dalam pelayar.
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (m && f.size > 0) {
+    let start = m[1] ? Number(m[1]) : f.size - Number(m[2]);
+    let end = m[1] && m[2] ? Number(m[2]) : f.size - 1;
+    if (start < 0) start = 0;
+    if (start > end || start >= f.size) { res.writeHead(416, { 'content-range': `bytes */${f.size}` }); return res.end(); }
+    end = Math.min(end, f.size - 1);
+    res.writeHead(206, { ...head, 'content-range': `bytes ${start}-${end}/${f.size}`, 'content-length': end - start + 1 });
+    return createReadStream(f.real, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { ...head, 'content-length': f.size });
+  createReadStream(f.real).pipe(res);
+}
 
 function stream(req, res) {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
