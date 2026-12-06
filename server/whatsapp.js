@@ -39,7 +39,7 @@ export function saveWaSettings(store, input = {}) {
 }
 
 const clip = (t, n) => (t.length > n ? t.slice(0, n) + '\n[...]' : t);
-const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
+const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
 const NAMES = { writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster', ceo: 'CEO' };
 const DECIDE_RE = /^(lulus|tolak)\b\s*#?(\d+)?\s*([\s\S]*)$/i;
 
@@ -145,6 +145,16 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
         return send(jid, { text: approve ? `👍 Tugasan #${id} diluluskan. Pasukan sambung kerja.` : `✋ Langkah dalam tugasan #${id} ditolak. CEO akan sambung tanpa langkah itu.` });
       } catch (e) { return send(jid, { text: e.message }); }
     }
+    const c = text.match(/^cuba(?:\s+semula)?\s*#?(\d+)?\s*$/i);
+    if (c) {
+      const id = c[1] ? Number(c[1]) : linked;
+      if (!id) return send(jid, { text: 'Sebut nombor tugasan, contoh *cuba 12*, atau balas mesej ralat bot dengan *cuba*.' });
+      try {
+        office.retry(id);
+        replyTo.set(id, replyTo.get(id) || jid);
+        return send(jid, { text: `🔁 Tugasan #${id} dicuba semula dari langkah yang gagal.` });
+      } catch (e) { return send(jid, { text: e.message }); }
+    }
     if (low === 'status') {
       const busy = office.agents().filter(a => a.status === 'working');
       return send(jid, { text: busy.length ? busy.map(a => `• ${a.name}: ${a.detail || 'bekerja'}`).join('\n') + `\n\nDalam barisan: ${office.queued()}` : 'Semua agent lapang. Tiada tugasan berjalan.' });
@@ -172,7 +182,7 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     replyTo.delete(taskId);
     const t = store.task(taskId);
     if (!t) return;
-    if (t.status === 'error') return send(jid, { text: `❌ Tugasan #${t.id} gagal.\n${clip(t.error || '', 800)}` });
+    if (t.status === 'error') return remember(await send(jid, { text: `❌ Tugasan #${t.id} gagal.\n${clip(t.error || '', 800)}\n\nBalas *cuba ${t.id}* untuk cuba semula dari langkah yang gagal.` }), t.id);
     const done = t.steps.filter(s => s.status === 'done');
     // Hasil akhir bagi setiap agent: langkah terakhir agent itu (termasuk pembetulan).
     const latest = new Map();
@@ -212,6 +222,11 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
 
   office.bus.on('event', e => {
     if (e.type === 'task' && e.status === 'awaiting') askApproval(e).catch(err => log.error('[whatsapp] gagal minta kelulusan', err.message));
+    // Tugasan dari PWA yang gagal: maklumkan pemilik juga, supaya dia boleh cuba semula dari luar.
+    if (e.type === 'task' && e.status === 'error' && !replyTo.has(e.taskId)) {
+      const owner = loadWaSettings(store).owner;
+      if (owner && st.status === 'connected') { replyTo.set(e.taskId, `${owner}@s.whatsapp.net`); }
+    }
     if (e.type === 'task' && (e.status === 'done' || e.status === 'error') && replyTo.has(e.taskId)) {
       report(e.taskId).catch(err => log.error('[whatsapp] gagal hantar laporan', err.message));
     }

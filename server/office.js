@@ -2,9 +2,11 @@ import { EventEmitter } from 'node:events';
 import { AGENTS, WORKERS, ceoPrompt, workerPrompt, reviewPrompt, redoPrompt, fallbackPlan } from './agents.js';
 import { pickJsonObject } from './openclaw.js';
 import { loadSettings } from './settings.js';
+import { classify } from './recovery.js';
 
 // Pejabat: satu barisan tugasan. CEO rancang, kemudian agent bekerja ikut urutan.
-export function createOffice({ store, runAgent }) {
+// `retryDelays`: jarak antara cubaan (ms). Ralat had penggunaan tunggu 4 kali lebih lama.
+export function createOffice({ store, runAgent: callAgent, retryDelays = [15000, 60000, 120000] }) {
   const bus = new EventEmitter();
   const state = Object.fromEntries(AGENTS.map(a => [a.id, { status: 'idle', taskId: null, detail: '' }]));
   const queue = [];
@@ -49,6 +51,22 @@ export function createOffice({ store, runAgent }) {
   // Pelan disimpan dalam tasks.plan supaya tugasan yang menunggu kelulusan boleh disambung,
   // walaupun server dihidupkan semula. Setiap langkah: { agent, task, output?, decision?, note? }.
   const pending = s => s.output === undefined && s.decision !== 'rejected';
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // Panggil agent dengan cubaan semula automatik untuk ralat sementara.
+  let retries = 2;
+  async function runAgent(agent, prompt, opts, info = {}) {
+    for (let attempt = 0; ; attempt++) {
+      try { return await callAgent(agent, prompt, opts); }
+      catch (e) {
+        const c = classify(e, agent);
+        if (!c.retry || attempt >= retries) throw Object.assign(e, { hint: c.hint, kind: c.kind });
+        const wait = (retryDelays[Math.min(attempt, retryDelays.length - 1)] || 0) * (c.slow ? 4 : 1);
+        emit('retry', { taskId: info.taskId ?? null, agent, attempt: attempt + 1, of: retries, error: e.message.slice(0, 300), kind: c.kind, waitSec: Math.round(wait / 1000) });
+        await sleep(wait);
+      }
+    }
+  }
   function inputFor(plan, i) {
     for (let j = i - 1; j >= 0; j--) if (plan.steps[j].output !== undefined) return { agent: plan.steps[j].agent, output: plan.steps[j].output };
     return null;
@@ -62,6 +80,7 @@ export function createOffice({ store, runAgent }) {
     const ctx = followupContext(t);
     // Baca tetapan sekali bagi setiap tugasan: suntingan baharu terpakai pada tugasan seterusnya.
     const settings = loadSettings(store);
+    retries = settings.recovery.retries;
     const gated = new Set(settings.approval.agents);
     let seq = t.steps.reduce((n, s) => Math.max(n, s.seq), 0);
     try {
@@ -122,9 +141,22 @@ export function createOffice({ store, runAgent }) {
       emit('task', { taskId: id, status: 'done', last, summary });
     } catch (e) {
       if (state.ceo.taskId === id) setAgent('ceo', 'idle');
-      store.setTask(id, 'error', { error: e.message });
-      emit('task', { taskId: id, status: 'error', error: e.message });
+      const msg = e.hint ? `${e.message}\n\nNasihat: ${e.hint}` : e.message;
+      store.setTask(id, 'error', { error: msg });
+      emit('task', { taskId: id, status: 'error', error: msg, kind: e.kind || 'other' });
     }
+  }
+
+  // Cuba semula tugasan yang gagal. Langkah yang sudah siap tidak diulang; sambung dari langkah yang gagal.
+  function retry(id) {
+    const t = store.task(Number(id));
+    if (!t) throw new Error(`Tiada tugasan #${id}`);
+    if (t.status !== 'error') throw new Error(`Tugasan #${t.id} tidak gagal, tiada apa untuk dicuba semula`);
+    store.setTask(t.id, 'queued');
+    emit('task', { taskId: t.id, status: 'queued', instruction: t.instruction, retry: true });
+    queue.push(t.id);
+    pump();
+    return store.task(t.id);
   }
 
   // Pemilik lulus atau tolak langkah yang sedang menunggu. Tugasan disambung semula dalam barisan.
@@ -168,7 +200,7 @@ export function createOffice({ store, runAgent }) {
     setAgent(agent, 'working', id, task);
     emit('step', { taskId: id, seq, agent, status: 'running', task, from });
     try {
-      const { text } = await runAgent(agent, prompt, { sessionKey: sk });
+      const { text } = await runAgent(agent, prompt, { sessionKey: sk }, { taskId: id });
       store.endStep(sid, 'done', { output: text });
       emit('step', { taskId: id, seq, agent, status: 'done', output: text });
       return text;
@@ -187,7 +219,7 @@ export function createOffice({ store, runAgent }) {
     emit('task', { taskId: id, status: 'reviewing' });
     setAgent('ceo', 'working', id, 'Menyemak hasil');
     try {
-      const { text } = await runAgent('ceo', reviewPrompt(instruction, results, settings, canRedo, rejected, ctx), { sessionKey: sk });
+      const { text } = await runAgent('ceo', reviewPrompt(instruction, results, settings, canRedo, rejected, ctx), { sessionKey: sk }, { taskId: id });
       const obj = pickJsonObject(text);
       if (!obj) return { summary: text.slice(0, 2000) || null, redo: [] };
       const seen = new Set();
@@ -204,7 +236,7 @@ export function createOffice({ store, runAgent }) {
   }
 
   async function planWith(id, instruction, settings, sk = `task-${id}`, ctx = null) {
-    const { text } = await runAgent('ceo', ceoPrompt(instruction, settings, ctx), { sessionKey: sk });
+    const { text } = await runAgent('ceo', ceoPrompt(instruction, settings, ctx), { sessionKey: sk }, { taskId: id });
     const obj = pickJsonObject(text);
     if (obj && Array.isArray(obj.steps)) {
       const steps = obj.steps
@@ -221,7 +253,7 @@ export function createOffice({ store, runAgent }) {
   }
 
   return {
-    bus, submit, decide, awaiting,
+    bus, submit, decide, awaiting, retry,
     agents: () => {
       const done = store.doneCounts();
       return AGENTS.map(a => ({ ...a, ...state[a.id], done: done[a.id] || 0 }));

@@ -12,13 +12,13 @@ function setup(ceoReplies, { worker } = {}) {
     calls.push({ agent, msg });
     if (agent === 'ceo') {
       const r = ceoReplies.shift();
-      if (r instanceof Error) throw r;
+      if (r instanceof Error) { ceoReplies.unshift(r); throw r; } // ralat kekal untuk setiap cubaan
       return { text: r };
     }
     return { text: worker ? worker(agent, calls.length) : `hasil ${agent} #${calls.length}` };
   };
   const store = makeStore(openDb(':memory:'));
-  const office = createOffice({ store, runAgent });
+  const office = createOffice({ store, runAgent, retryDelays: [0] });
   const finished = new Promise(res => office.bus.on('event', e => { if (e.type === 'task' && (e.status === 'done' || e.status === 'error')) res(e); }));
   return { calls, store, office, finished };
 }

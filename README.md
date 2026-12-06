@@ -109,6 +109,14 @@ Buka `http://<IP-tablet>:3000/?token=<token>` sekali di telefon. Selepas itu tok
 | `DB_FILE` | `server/data/office.db` | Lokasi SQLite |
 | `SAVE_DIR` | `/sdcard/Download/AiOffice` | Destinasi butang Simpan ke tablet |
 
+## Pemulihan bila agent gagal
+
+- **Cuba semula automatik**: ralat sementara (gateway mati, timeout, had penggunaan) dicuba semula sendiri selepas 15 saat, 1 minit, kemudian 2 minit. Had penggunaan tunggu 4 kali lebih lama. Bilangan cubaan boleh ditukar dalam Tetapan CEO → **Pemulihan** (0 hingga 3, default 2). Ralat log masuk (`missing-provider-auth`) tidak dicuba semula.
+- **Nasihat**: ralat tugasan disertakan nasihat, contohnya arahan `openclaw models auth ...` untuk agent yang tiada log masuk, atau `bash office.sh start` bila gateway mati.
+- **Cuba semula**: tugasan yang gagal ada butang **🔁 Cuba semula**. Langkah yang sudah siap tidak diulang; kerja sambung dari langkah yang gagal. Kalau CEO gagal semasa merancang, tugasan dirancang semula. Ini juga berfungsi untuk tugasan yang terhenti kerana server dihidupkan semula.
+- **WhatsApp**: tugasan gagal (termasuk dari PWA) dimaklumkan kepada pemilik. Balas `cuba` pada mesej ralat itu, atau hantar `cuba 12`.
+- **Had masa keras**: proses `openclaw agent` yang tidak keluar dihentikan selepas `OPENCLAW_TIMEOUT` + 60 saat, supaya barisan tidak tersekat bila gateway tersangkut.
+
 ## Detail agent
 
 Tekan mana-mana watak dalam pejabat untuk buka detail kerjanya. Detail dikemas kini secara langsung.

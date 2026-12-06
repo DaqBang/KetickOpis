@@ -144,7 +144,8 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .stp h3{margin:0 0 4px;font:700 15px Nunito,sans-serif;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .stp .tk{color:var(--mut);font-size:14px;margin:0 0 6px}
 .out{white-space:pre-wrap;font:inherit;font-size:15px;overflow-wrap:anywhere;background:var(--bg);border-radius:10px;padding:10px 12px;margin:0;font-size:15px;max-height:320px;overflow-y:auto}
-.err{color:var(--bad)}
+.err{color:var(--bad);white-space:pre-wrap;overflow-wrap:anywhere}
+.rty{min-height:44px;border:0;border-radius:10px;background:var(--acc);color:#fff;font-weight:700;padding:0 16px;justify-self:start}
 .files{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin:0 0 8px}
 .fcard{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
 .fcard img,.fcard video{display:block;width:100%;max-height:340px;object-fit:contain;background:#000}
@@ -243,6 +244,12 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
         <legend>Kelulusan</legend>
         <p class="hint">Sebelum agent yang ditanda mula kerja, tugasan berhenti dan tunggu kau tekan Lulus atau Tolak, di sini atau melalui WhatsApp. Tugasan lain terus berjalan sementara menunggu.</p>
         <div id="apvBox" class="apv"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Pemulihan</legend>
+        <p class="hint">Bila agent gagal kerana ralat sementara (gateway mati, timeout, had penggunaan), Ai Office cuba semula sendiri: selepas 15 saat, 1 minit, kemudian 2 minit. Ralat log masuk tidak dicuba semula. Tugasan yang masih gagal boleh dicuba semula dengan butang <b>Cuba semula</b>, atau balas <b>cuba 12</b> di WhatsApp.</p>
+        <div class="fld"><label for="rcvN">Cubaan semula automatik</label>
+          <select id="rcvN"><option value="0">0: terus gagal</option><option value="1">1 kali</option><option value="2">2 kali</option><option value="3">3 kali</option></select></div>
       </fieldset>
     </div>
     <div class="setf">
@@ -415,6 +422,7 @@ function log(who, txt, at) {
 }
 function describe(e) {
   if (e.type === 'task') {
+    if (e.status === 'queued' && e.retry) return ['ceo', `cuba semula tugasan #${e.taskId}`];
     if (e.status === 'queued') return ['ceo', (e.parentId ? `terima susulan #${e.parentId}: ` : 'terima arahan: ') + `“${short(e.instruction, 80)}”`];
     if (e.status === 'planning') return ['ceo', 'sedang merancang'];
     if (e.status === 'running') return ['ceo', e.agents?.length ? 'agihkan kepada ' + e.agents.map(a => NAME[a] || a).join(' → ') : 'jawab terus tanpa pasukan'];
@@ -424,6 +432,7 @@ function describe(e) {
     if (e.status === 'done') return ['ceo', `tugasan #${e.taskId} siap` + (e.summary ? ': ' + short(e.summary, 100) : '')];
     if (e.status === 'error') return ['system', `tugasan #${e.taskId} gagal: ${short(e.error, 120)}`];
   }
+  if (e.type === 'retry') return [e.agent, `gagal (${e.kind}), cuba semula ${e.attempt}/${e.of} dalam ${e.waitSec} saat: ${short(e.error, 80)}`];
   if (e.type === 'approval') return ['system', `tugasan #${e.taskId}: ${NAME[e.agent] || e.agent} ${e.approved ? 'diluluskan' : 'ditolak'}${e.note ? ' (' + short(e.note, 60) + ')' : ''}`];
   if (e.type === 'review' && e.status === 'error') return ['system', `semakan CEO tugasan #${e.taskId} gagal, hasil diserah tanpa semakan`];
   if (e.type === 'step') {
@@ -467,7 +476,7 @@ function taskHtml(t, open) {
       ${t.status === 'awaiting' ? approvalHtml(t) : ''}
       ${t.summary ? `<p class="sum"><b>Laporan CEO</b>${esc(t.summary)}</p>` : ''}
       ${t.reply ? `<p class="reply">CEO: ${esc(t.reply)}</p>` : ''}
-      ${t.error && !t.steps?.some(s => s.error) ? `<p class="err">${esc(t.error)}</p>` : ''}
+      ${t.status === 'error' ? `<p class="err">${esc(t.error || 'Gagal')}</p><button type="button" class="rty" data-retry="${t.id}">🔁 Cuba semula</button>` : ''}
       ${(t.steps || []).map(s => `<div class="stp"><h3><span style="color:${LOOK[s.agent]?.c || 'inherit'}">${esc(NAME[s.agent] || s.agent)}</span><span class="st ${esc(s.status)}">${STL[s.status] || esc(s.status)}</span></h3>
         <p class="tk">${esc(s.task)}</p>
         ${filesHtml(s.files)}
@@ -501,6 +510,13 @@ function renderTasks() {
   for (const el of [...box.querySelectorAll('details[data-id]')]) if (!keep.has(el.dataset.id)) { el.remove(); drawn.delete(el.dataset.id); }
 }
 $('tasks').addEventListener('click', async e => {
+  const rb = e.target.closest('[data-retry]');
+  if (rb) {
+    rb.disabled = true;
+    try { await api(`/api/tasks/${rb.dataset.retry}/retry`, { method: 'POST' }); $('msg').textContent = `Tugasan #${rb.dataset.retry} dicuba semula.`; }
+    catch (err) { $('msg').textContent = 'Gagal cuba semula: ' + err.message; rb.disabled = false; }
+    return;
+  }
   const fb = e.target.closest('[data-fup]');
   if (fb) {
     const ta = fb.parentElement.querySelector('textarea'), text = ta.value.trim();
@@ -554,7 +570,7 @@ function animate(e) {
   const ceo = P.ceo;
   if (e.type === 'agent' && P[e.agent]) setWork(e.agent, e.status === 'working');
   if (e.type === 'task') {
-    if (e.status === 'queued') act(ceo, () => say(ceo, 'Arahan diterima!'));
+    if (e.status === 'queued') act(ceo, () => say(ceo, e.retry ? 'Kita cuba sekali lagi!' : 'Arahan diterima!'));
     if (e.status === 'planning') act(ceo, () => say(ceo, 'Saya rancang dulu…', 6000));
     if (e.status === 'running' && !e.resumed) act(ceo, async () => {
       if (e.reply) { say(ceo, short(e.reply, 90), 4000); await wait(1500); }
@@ -570,6 +586,7 @@ function animate(e) {
       if (p) act(p, async () => { await deliver(p, ceo, 'Laporan siap, boss.'); report(); }); else act(ceo, report);
     }
   }
+  if (e.type === 'retry' && P[e.agent]) act(P[e.agent], () => say(P[e.agent], 'Alamak, cuba lagi…', 4000));
   if (e.type === 'step' && P[e.agent]) {
     const p = P[e.agent];
     if (e.status === 'running') {
@@ -586,7 +603,7 @@ function onEvent(e) {
   if (e.type === 'whatsapp') { waShow(e); return; }
   const d = describe(e); if (d) log(d[0], d[1], e.at);
   animate(e);
-  if (e.type === 'task' || e.type === 'step' || e.type === 'approval') refreshTasks();
+  if (e.type === 'task' || e.type === 'step' || e.type === 'approval' || e.type === 'retry') refreshTasks();
   if (agOpen && (e.type === 'task' || e.type === 'step' || e.type === 'agent' || e.type === 'approval')) { clearTimeout(agT); agT = setTimeout(loadAgent, 400); }
 }
 
@@ -676,6 +693,7 @@ async function openSettings() {
     $('setPrompt').value = j.settings.ceoPrompt;
     const ap = (j.settings.approval || j.defaults.approval).agents;
     $('apvBox').innerHTML = ['writer', 'editor', 'marketer', 'blaster'].map(a => `<label class="chk"><input type="checkbox" data-apv="${a}" ${ap.includes(a) ? 'checked' : ''}> ${NAME[a]}</label>`).join('');
+    $('rcvN').value = String((j.settings.recovery || j.defaults.recovery).retries);
     const rv = j.settings.review || j.defaults.review;
     $('revOn').checked = rv.enabled; $('revRounds').value = String(rv.maxRounds); $('revPrompt').value = rv.prompt; revState();
     setCount(); setDirty = false;
@@ -717,7 +735,8 @@ $('setForm').addEventListener('submit', async e => {
   try {
     await api('/api/settings', { method: 'PUT', body: JSON.stringify({ company, ceoPrompt: $('setPrompt').value,
       review: { enabled: $('revOn').checked, maxRounds: Number($('revRounds').value), prompt: $('revPrompt').value },
-      approval: { agents: [...$('apvBox').querySelectorAll('[data-apv]:checked')].map(x => x.dataset.apv) } }) });
+      approval: { agents: [...$('apvBox').querySelectorAll('[data-apv]:checked')].map(x => x.dataset.apv) },
+      recovery: { retries: Number($('rcvN').value) } }) });
     setDirty = false;
     $('setMsg').textContent = 'Disimpan. Terpakai mulai tugasan seterusnya.';
   } catch (err) { $('setMsg').textContent = 'Gagal simpan: ' + err.message; $('setMsg').classList.add('bad'); }

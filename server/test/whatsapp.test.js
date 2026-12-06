@@ -266,3 +266,33 @@ test('susulan kepada tugasan yang belum siap ditolak', async () => {
   assert.throws(() => office.submit('ubah', { parentId: t.id }), /belum selesai/);
   assert.throws(() => office.submit('ubah', { parentId: 99 }), /Tiada tugasan #99/);
 });
+
+test('tugasan gagal dari PWA: pemilik dimaklumkan, balas "cuba" untuk cuba semula', async () => {
+  let ok = false, ceoN = 0;
+  const runAgent = async agent => {
+    if (agent === 'ceo') return { text: ceoN++ === 0 ? '{"reply":"ok","steps":[{"agent":"writer","task":"Tulis"}]}' : '{"summary":"Siap","redo":[]}' };
+    if (!ok) throw new Error('missing-provider-auth');
+    return { text: 'caption' };
+  };
+  const store = makeStore(openDb(':memory:'));
+  const office = createOffice({ store, runAgent, retryDelays: [0] });
+  saveWaSettings(store, { enabled: true, owner: '0123456789' });
+  const { lib, sockets } = fakeLib();
+  const wa = createWhatsApp({ office, store, authDir: mkdtempSync(join(tmpdir(), 'wa-')), loadLib: async () => lib, log: quiet });
+  await wa.start();
+  const sock = sockets[0];
+  sock.ev.emit('connection.update', { connection: 'open' });
+  let fin = waitDone(office);
+  office.submit('Caption');
+  await fin; await tick();
+  const errIdx = sock.sent.findIndex(m => /❌ Tugasan #1 gagal/.test(m.c.text));
+  assert.ok(errIdx >= 0);
+  assert.match(sock.sent[errIdx].c.text, /Nasihat:[\s\S]*cuba 1/);
+  ok = true;
+  fin = new Promise(res => office.bus.on('event', e => { if (e.type === 'task' && e.status === 'done') res(); }));
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [{ key: { remoteJid: '60123456789@s.whatsapp.net', fromMe: false },
+    message: { extendedTextMessage: { text: 'cuba', contextInfo: { stanzaId: 'BOT' + (errIdx + 1) } } } }] });
+  await fin; await tick();
+  assert.ok(sock.sent.some(m => /dicuba semula/.test(m.c.text)));
+  assert.ok(sock.sent.some(m => /✅ Tugasan #1 siap/.test(m.c.text)));
+});
