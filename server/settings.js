@@ -35,7 +35,10 @@ export const DEFAULTS = {
   review: { enabled: true, maxRounds: 1, prompt: DEFAULT_REVIEW_PROMPT },
   // Agent yang kerjanya keluar kepada orang lain: perlu kelulusan pemilik dulu.
   approval: { agents: ['marketer', 'blaster'] },
+  // Cuba semula automatik bila agent gagal kerana ralat sementara (gateway, timeout, had penggunaan).
+  recovery: { retries: 2 },
 };
+export const MAX_RETRIES = 3;
 export const APPROVABLE = ['writer', 'editor', 'marketer', 'blaster'];
 export const REVIEW_MAX_ROUNDS = 2;
 
@@ -50,6 +53,7 @@ export function loadSettings(store) {
       prompt: typeof saved.review?.prompt === 'string' && saved.review.prompt.trim() ? saved.review.prompt : DEFAULTS.review.prompt,
     },
     approval: { agents: Array.isArray(saved.approval?.agents) ? saved.approval.agents.filter(a => APPROVABLE.includes(a)) : DEFAULTS.approval.agents },
+    recovery: { retries: Number.isInteger(saved.recovery?.retries) ? saved.recovery.retries : DEFAULTS.recovery.retries },
   };
 }
 
@@ -78,7 +82,9 @@ export function saveSettings(store, input) {
   const agents = input.approval?.agents;
   if (agents !== undefined && (!Array.isArray(agents) || agents.some(a => !APPROVABLE.includes(a)))) throw new Error('Senarai agent kelulusan tidak sah');
   const approval = { agents: agents === undefined ? loadSettings(store).approval.agents : [...new Set(agents)] };
-  store.setSetting('ceo', { company, ceoPrompt, review, approval });
+  const retries = input.recovery?.retries === undefined ? loadSettings(store).recovery.retries : Number(input.recovery.retries);
+  if (!Number.isInteger(retries) || retries < 0 || retries > MAX_RETRIES) throw new Error(`Cubaan semula mesti 0 hingga ${MAX_RETRIES}`);
+  store.setSetting('ceo', { company, ceoPrompt, review, approval, recovery: { retries } });
   return loadSettings(store);
 }
 

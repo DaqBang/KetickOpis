@@ -88,6 +88,8 @@ const server = createServer(async (req, res) => {
         const { instruction, parentId } = await body(req);
         return json(res, 201, { task: office.submit(instruction, { parentId: parentId ?? null }) });
       }
+      const rt = url.pathname.match(/^\/api\/tasks\/(\d+)\/retry$/);
+      if (req.method === 'POST' && rt) return json(res, 200, { task: withFiles(office.retry(Number(rt[1]))) });
       const ap = url.pathname.match(/^\/api\/tasks\/(\d+)\/approve$/);
       if (req.method === 'POST' && ap) {
         const { approve, note } = await body(req);

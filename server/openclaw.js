@@ -11,10 +11,13 @@ export function runAgent(agent, message, { sessionKey } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(BIN, args, { env: process.env });
     let out = '', err = '';
+    // Had masa keras: kalau gateway tersangkut, CLI mungkin tidak pernah keluar sendiri.
+    const kill = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`Agent ${agent} tidak menjawab (timeout ${TIMEOUT + 60} saat)`)); }, (TIMEOUT + 60) * 1000);
     child.stdout.on('data', d => { out += d; });
     child.stderr.on('data', d => { err += d; });
-    child.on('error', e => reject(new Error(`Tidak dapat jalankan "${BIN}": ${e.message}`)));
+    child.on('error', e => clearTimeout(kill) || reject(new Error(`Tidak dapat jalankan "${BIN}": ${e.message}`)));
     child.on('close', code => {
+      clearTimeout(kill);
       if (code !== 0) return reject(new Error((err || out).trim().slice(-800) || `openclaw keluar dengan kod ${code}`));
       resolve({ text: extractText(out), raw: out });
     });
