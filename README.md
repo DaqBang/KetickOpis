@@ -42,18 +42,27 @@ openclaw agent --agent writer --message "hai"
 
 ## Jalankan di Mi Pad 7 (app OpenClaw Android)
 
-Buka sesi terminal baru. Biarkan sesi `openclaw gateway` terus berjalan.
+Pemasangan pertama:
 
 ```sh
 cd ~
 curl -L https://github.com/DaqBang/KetickOpis/archive/refs/heads/main.tar.gz | tar xz
-cd KetickOpis-main/server
-node index.js
 ```
 
-Kemudian buka `http://127.0.0.1:3000` dalam pelayar tablet.
+Selepas itu, guna `office.sh`. Skrip ini menghidupkan gateway OpenClaw dan server sekali gus:
 
-Untuk kemas kini kod, jalankan semula arahan `curl` di atas. Pangkalan data dalam `server/data/` akan dikekalkan selagi folder itu tidak dipadam.
+```sh
+cd ~/KetickOpis-main
+bash office.sh start     # hidupkan gateway + server, kemudian buka http://127.0.0.1:3000
+bash office.sh status    # semak sama ada gateway dan server masih hidup
+bash office.sh logs      # 25 baris terakhir log gateway dan server
+bash office.sh stop      # hentikan kedua-duanya
+bash office.sh update    # ambil kod terbaru (server/data/ tidak disentuh)
+```
+
+`start` boleh dijalankan berulang kali dengan selamat, sebab ia hanya menghidupkan bahagian yang mati. Jalankan `start` setiap kali app OpenClaw dibuka semula selepas ia ditutup oleh sistem.
+
+Log disimpan dalam `~/.aioffice/`.
 
 Kalau `git` ada, cara ini lebih mudah: `git clone https://github.com/DaqBang/KetickOpis` sekali sahaja, dan selepas itu `git pull`.
 
