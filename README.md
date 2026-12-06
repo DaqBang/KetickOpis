@@ -122,6 +122,35 @@ Tetapan disimpan dalam `server/data/office.db`, jadi `office.sh update` tidak me
 
 API: `GET /api/settings` dan `PUT /api/settings`.
 
+## WhatsApp CEO
+
+Beri arahan kepada CEO melalui WhatsApp bila berada di luar rumah. Server Ai Office login sebagai **peranti terpaut** kepada satu nombor WhatsApp bot, sama macam WhatsApp Web, menggunakan pustaka [Baileys](https://github.com/WhiskeySockets/Baileys).
+
+Sediakan sekali sahaja:
+
+1. `bash office.sh update`. Arahan ini juga jalankan `npm install` dalam `server/` untuk pasang Baileys. Kali pertama mungkin ambil beberapa minit.
+2. `bash office.sh restart`
+3. Dalam PWA, tekan **WhatsApp**. Tandakan **Hidupkan WhatsApp CEO**, isi nombor WhatsApp kau (pemilik), kemudian tekan **Simpan**.
+4. Isi nombor bot dan tekan **Dapatkan kod**.
+5. Di telefon yang login nombor bot, pergi ke WhatsApp, kemudian **Linked devices → Link a device → Link with phone number instead**, dan masukkan kod itu.
+
+Cara guna:
+
+- Hantar arahan kepada bot dari nombor kau, contohnya "Tulis caption Facebook pakej CCTV 4 kamera". Bot balas dengan nombor tugasan.
+- Bila tugasan siap, bot hantar **Laporan CEO**, hasil setiap agent, dan fail seperti poster atau video (paling banyak 6 fail, setiap satu tidak melebihi 60 MB).
+- `status`: siapa sedang bekerja. `menu`: cara guna.
+- Mesej dari nombor lain, mesej kumpulan dan status diabaikan tanpa balasan.
+
+Perkara penting:
+
+- Guna nombor kedua untuk bot, bukan nombor peribadi atau nombor perniagaan utama. Cara peranti terpaut ini tidak rasmi, dan WhatsApp boleh menyekat nombor yang berkelakuan seperti bot.
+- Hidupkan verifikasi dua langkah (PIN dan email) untuk nombor bot.
+- Telefon yang login nombor bot perlu buka WhatsApp sekurang-kurangnya sekali setiap 14 hari. Kalau tidak, sambungan terputus.
+- Sesi disimpan dalam `server/data/whatsapp-auth/`. Folder ini tidak masuk git dan tidak dipadam oleh `update`. Sesiapa yang ada folder ini boleh guna WhatsApp bot, jadi jangan kongsikan.
+- Kalau `npm install` gagal, Ai Office tetap jalan, cuma WhatsApp tidak boleh dihidupkan. Status WhatsApp akan tunjuk "Pakej WhatsApp belum dipasang".
+
+API: `GET/PUT /api/whatsapp`, `POST /api/whatsapp/pair`, `POST /api/whatsapp/logout`.
+
 ## Fail yang dihasilkan agent
 
 Fail yang agent hasilkan (poster, video, audio, PDF) disimpan dalam folder workspace agent itu, contohnya `~/.openclaw/workspace-editor/`. Folder ni berada dalam storan peribadi app OpenClaw, jadi File Manager Android tidak boleh membukanya.

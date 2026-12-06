@@ -1,0 +1,213 @@
+// Channel WhatsApp untuk CEO. Server login ke WhatsApp sebagai peranti terpaut (macam WhatsApp Web)
+// menggunakan pustaka Baileys. Hanya mesej daripada nombor pemilik jadi arahan kepada CEO.
+// Bila tugasan siap, Laporan CEO, hasil akhir dan fail dihantar balik kepada pemilik.
+import { rmSync, mkdirSync } from 'node:fs';
+import { extractFiles, resolveAllowed } from './files.js';
+
+export const DEFAULT_WA = { enabled: false, owner: '' };
+const MAX_FILES = 6;
+const MAX_FILE_BYTES = 60 * 1024 * 1024;
+
+// Nombor telefon kepada digit sahaja. Nombor Malaysia yang bermula 0 ditukar kepada 60.
+export function normalizePhone(s) {
+  let d = String(s || '').replace(/\D/g, '');
+  if (d.startsWith('0')) d = '6' + d;
+  return d;
+}
+const digitsOf = jid => String(jid || '').split('@')[0].split(':')[0];
+
+// WhatsApp baharu kadang-kadang beri ID "@lid" untuk pengirim; nombor sebenar ada dalam medan "Alt"/"Pn".
+export function senderPhones(key = {}) {
+  return [key.remoteJid, key.remoteJidAlt, key.senderPn, key.participant, key.participantAlt, key.participantPn]
+    .filter(j => j && /@s\.whatsapp\.net$/.test(j))
+    .map(digitsOf);
+}
+
+export function messageText(m = {}) {
+  return (m.conversation || m.extendedTextMessage?.text || m.imageMessage?.caption || m.videoMessage?.caption || '').trim();
+}
+
+export function loadWaSettings(store) {
+  const s = store.getSetting('whatsapp') || {};
+  return { enabled: s.enabled === true, owner: typeof s.owner === 'string' ? s.owner : '' };
+}
+export function saveWaSettings(store, input = {}) {
+  const owner = normalizePhone(input.owner);
+  if (input.enabled && !/^\d{8,15}$/.test(owner)) throw new Error('Isi nombor WhatsApp kau dulu, contoh 0123456789');
+  store.setSetting('whatsapp', { enabled: input.enabled === true, owner });
+  return loadWaSettings(store);
+}
+
+const clip = (t, n) => (t.length > n ? t.slice(0, n) + '\n[...]' : t);
+const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja';
+
+export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLib, log = console, fileOpts }) {
+  let sock = null, lib = null, stopping = false, retry = 0, retryT = null, pairNumber = null;
+  const st = { status: 'off', code: null, me: null, error: null };
+  const replyTo = new Map(); // taskId -> jid pemilik yang beri arahan
+
+  function set(patch) {
+    Object.assign(st, patch);
+    office.bus.emit('event', { id: 0, type: 'whatsapp', at: new Date().toISOString(), ...status() });
+  }
+  function status() { return { ...st, ...loadWaSettings(store) }; }
+
+  async function start({ pair } = {}) {
+    const cfg = loadWaSettings(store);
+    if (!cfg.enabled) return set({ status: 'off', code: null });
+    if (pair) pairNumber = normalizePhone(pair);
+    if (!lib) {
+      try { lib = await loadLib(); }
+      catch { return set({ status: 'missing', error: 'Pakej WhatsApp belum dipasang. Jalankan: bash office.sh update' }); }
+    }
+    await close();
+    stopping = false;
+    mkdirSync(authDir, { recursive: true });
+    const { state, saveCreds } = await lib.useMultiFileAuthState(authDir);
+    if (!state.creds.registered && !pairNumber) return set({ status: 'unpaired', code: null, me: null, error: null });
+    set({ status: 'connecting', error: null });
+    const s = lib.makeWASocket({ auth: state, logger: lib.logger, browser: lib.browser, markOnlineOnConnect: false, syncFullHistory: false });
+    sock = s;
+    s.ev.on('creds.update', saveCreds);
+    s.ev.on('connection.update', async u => {
+      if (s !== sock) return;
+      if (u.qr && !state.creds.registered && pairNumber && !st.code) {
+        try {
+          const code = await s.requestPairingCode(pairNumber);
+          set({ status: 'pairing', code: String(code).replace(/(.{4})(?=.)/, '$1-') });
+        } catch (e) { set({ status: 'error', error: 'Tak dapat minta kod: ' + e.message }); }
+      }
+      if (u.connection === 'open') {
+        retry = 0; pairNumber = null;
+        set({ status: 'connected', code: null, error: null, me: digitsOf(s.user?.id) || null });
+      }
+      if (u.connection === 'close') {
+        const code = u.lastDisconnect?.error?.output?.statusCode;
+        sock = null;
+        if (stopping) return;
+        if (code === lib.DisconnectReason?.loggedOut) {
+          rmSync(authDir, { recursive: true, force: true });
+          pairNumber = null;
+          return set({ status: 'unpaired', code: null, me: null, error: 'WhatsApp telah dilog keluar. Sambung semula dengan kod baharu.' });
+        }
+        // Semasa memasang, WhatsApp tutup sambungan sekali selepas kod diterima: sambung semula terus.
+        const wait = Math.min(60000, 2000 * 2 ** retry++);
+        set({ status: 'connecting', error: st.status === 'pairing' ? null : `Terputus (${code ?? 'rangkaian'}), cuba semula…` });
+        retryT = setTimeout(() => start().catch(e => set({ status: 'error', error: e.message })), wait);
+      }
+    });
+    s.ev.on('messages.upsert', ({ messages, type }) => {
+      if (type !== 'notify') return;
+      for (const m of messages || []) onMessage(m).catch(e => log.error('[whatsapp]', e.message));
+    });
+  }
+
+  async function onMessage(m) {
+    if (!m?.key || m.key.fromMe) return;
+    const jid = m.key.remoteJid;
+    if (!jid || jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) return;
+    const owner = loadWaSettings(store).owner;
+    if (!owner || !senderPhones(m.key).includes(owner)) return; // bukan pemilik: abaikan senyap
+    const text = messageText(m.message);
+    if (!text) return send(jid, { text: 'Hantar arahan dalam bentuk teks ya, boss.' });
+    const low = text.toLowerCase();
+    if (low === 'help' || low === 'bantuan' || low === 'menu') return send(jid, { text: HELP });
+    if (low === 'status') {
+      const busy = office.agents().filter(a => a.status === 'working');
+      return send(jid, { text: busy.length ? busy.map(a => `• ${a.name}: ${a.detail || 'bekerja'}`).join('\n') + `\n\nDalam barisan: ${office.queued()}` : 'Semua agent lapang. Tiada tugasan berjalan.' });
+    }
+    try {
+      const t = office.submit(text);
+      replyTo.set(t.id, jid);
+      await send(jid, { text: `Arahan diterima, tugasan #${t.id}. CEO sedang merancang. Saya hantar laporan bila siap.` });
+    } catch (e) {
+      await send(jid, { text: 'Tak dapat terima arahan: ' + e.message });
+    }
+  }
+
+  async function send(jid, content) {
+    if (!sock || st.status !== 'connected') throw new Error('WhatsApp tidak bersambung');
+    return sock.sendMessage(jid, content);
+  }
+
+  // Laporan bila tugasan dari WhatsApp siap atau gagal.
+  async function report(taskId) {
+    const jid = replyTo.get(taskId);
+    if (!jid) return;
+    replyTo.delete(taskId);
+    const t = store.task(taskId);
+    if (!t) return;
+    if (t.status === 'error') return send(jid, { text: `❌ Tugasan #${t.id} gagal.\n${clip(t.error || '', 800)}` });
+    const done = t.steps.filter(s => s.status === 'done');
+    // Hasil akhir bagi setiap agent: langkah terakhir agent itu (termasuk pembetulan).
+    const latest = new Map();
+    for (const s of done) latest.set(s.agent, s);
+    let msg = `✅ Tugasan #${t.id} siap: ${clip(t.instruction, 120)}`;
+    if (t.summary) msg += `\n\n*Laporan CEO*\n${t.summary}`;
+    else if (t.reply) msg += `\n\n*CEO:* ${t.reply}`;
+    for (const s of latest.values()) msg += `\n\n*${s.agent[0].toUpperCase() + s.agent.slice(1)}*\n${clip(s.output || '', 2500)}`;
+    await send(jid, { text: clip(msg, 12000) });
+    const files = [], seen = new Set();
+    for (const s of latest.values()) for (const f of extractFiles(s.output, fileOpts)) {
+      const r = resolveAllowed(f.path, fileOpts);
+      if (r && !seen.has(r.real) && r.size <= MAX_FILE_BYTES) { seen.add(r.real); files.push(r); }
+    }
+    for (const f of files.slice(0, MAX_FILES)) {
+      const src = { url: f.real };
+      const content = f.kind === 'image' && f.type !== 'image/gif' ? { image: src, caption: f.name }
+        : f.kind === 'video' ? { video: src, caption: f.name, mimetype: f.type }
+        : f.kind === 'audio' ? { audio: src, mimetype: f.type }
+        : { document: src, mimetype: f.type.split(';')[0], fileName: f.name };
+      try { await send(jid, content); } catch (e) { log.error('[whatsapp] gagal hantar fail', f.name, e.message); }
+    }
+  }
+
+  office.bus.on('event', e => {
+    if (e.type === 'task' && (e.status === 'done' || e.status === 'error') && replyTo.has(e.taskId)) {
+      report(e.taskId).catch(err => log.error('[whatsapp] gagal hantar laporan', err.message));
+    }
+  });
+
+  async function close() {
+    clearTimeout(retryT);
+    if (!sock) return;
+    stopping = true;
+    const s = sock; sock = null;
+    try { s.end?.(undefined); } catch {}
+  }
+
+  return {
+    status,
+    start: () => start().catch(e => set({ status: 'error', error: e.message })),
+    pair: async number => {
+      const n = normalizePhone(number);
+      if (!/^\d{8,15}$/.test(n)) throw new Error('Nombor bot tidak sah');
+      st.code = null;
+      await start({ pair: n });
+      return status();
+    },
+    stop: async () => { await close(); set({ status: 'off', code: null }); },
+    logout: async () => {
+      try { await sock?.logout?.(); } catch {}
+      await close();
+      rmSync(authDir, { recursive: true, force: true });
+      pairNumber = null;
+      set({ status: loadWaSettings(store).enabled ? 'unpaired' : 'off', code: null, me: null, error: null });
+    },
+    _onMessage: onMessage, _report: report, _replyTo: replyTo, _set: set,
+  };
+}
+
+// Baileys dimuat hanya bila channel dihidupkan, supaya server tetap jalan walaupun pakej belum dipasang.
+async function defaultLoadLib() {
+  const b = await import('@whiskeysockets/baileys');
+  let logger;
+  try { logger = (await import('pino')).default({ level: 'silent' }); } catch {}
+  return {
+    makeWASocket: b.default?.default || b.default || b.makeWASocket,
+    useMultiFileAuthState: b.useMultiFileAuthState,
+    DisconnectReason: b.DisconnectReason,
+    browser: b.Browsers?.ubuntu ? b.Browsers.ubuntu('Ai Office') : ['Ai Office', 'Chrome', '1.0'],
+    logger,
+  };
+}

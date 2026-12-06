@@ -102,7 +102,16 @@ EOF
     # Ambil kod terbaru dari GitHub ke folder ini. server/data/ (pangkalan data) tidak disentuh.
     echo "Memuat turun kod terbaru..."
     curl -fsSL https://github.com/DaqBang/KetickOpis/archive/refs/heads/main.tar.gz | tar xz -C "$ROOT" --strip-components=1 \
-      && echo "Siap. Jalankan: bash office.sh restart" || { echo "Gagal muat turun."; exit 1; }
+      || { echo "Gagal muat turun."; exit 1; }
+    # Pasang pakej server (WhatsApp). Kalau gagal, server tetap jalan tanpa WhatsApp.
+    if command -v npm >/dev/null 2>&1; then
+      echo "Memasang pakej server (kali pertama mungkin ambil beberapa minit)..."
+      (cd "$ROOT/server" && npm install --omit=dev --no-audit --no-fund --loglevel=error) \
+        || echo "AMARAN: npm install gagal. Ai Office tetap jalan, tapi WhatsApp tidak boleh dihidupkan."
+    else
+      echo "AMARAN: npm tiada. Ai Office tetap jalan, tapi WhatsApp tidak boleh dihidupkan."
+    fi
+    echo "Siap. Jalankan: bash office.sh restart"
     ;;
   status) status ;;
   logs)
