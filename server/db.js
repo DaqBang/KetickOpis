@@ -1,0 +1,73 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export function openDb(file) {
+  if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS tasks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      instruction TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'queued',
+      reply TEXT,
+      error TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS steps (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      task_id INTEGER NOT NULL REFERENCES tasks(id),
+      seq INTEGER NOT NULL,
+      agent TEXT NOT NULL,
+      task TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'queued',
+      output TEXT,
+      error TEXT,
+      started_at TEXT,
+      finished_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type TEXT NOT NULL,
+      data TEXT NOT NULL,
+      at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+  // Tugasan yang tergantung masa server mati: tandakan gagal supaya tidak kekal "running".
+  db.exec(`UPDATE tasks SET status='error', error='Server dimulakan semula semasa tugasan berjalan' WHERE status IN ('queued','planning','running');
+           UPDATE steps SET status='error', error='Server dimulakan semula' WHERE status IN ('queued','running');`);
+  return db;
+}
+
+export function makeStore(db) {
+  const q = {
+    insTask: db.prepare('INSERT INTO tasks (instruction) VALUES (?)'),
+    setTask: db.prepare("UPDATE tasks SET status=?, reply=COALESCE(?, reply), error=?, updated_at=datetime('now') WHERE id=?"),
+    getTask: db.prepare('SELECT * FROM tasks WHERE id=?'),
+    listTasks: db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT ?'),
+    insStep: db.prepare('INSERT INTO steps (task_id, seq, agent, task) VALUES (?,?,?,?)'),
+    startStep: db.prepare("UPDATE steps SET status='running', started_at=datetime('now') WHERE id=?"),
+    endStep: db.prepare("UPDATE steps SET status=?, output=?, error=?, finished_at=datetime('now') WHERE id=?"),
+    stepsOf: db.prepare('SELECT * FROM steps WHERE task_id=? ORDER BY seq'),
+    insEvent: db.prepare('INSERT INTO events (type, data) VALUES (?, ?)'),
+    recentEvents: db.prepare('SELECT * FROM events ORDER BY id DESC LIMIT ?'),
+    doneCount: db.prepare("SELECT agent, COUNT(*) AS n FROM steps WHERE status='done' GROUP BY agent"),
+  };
+  return {
+    createTask: text => Number(q.insTask.run(text).lastInsertRowid),
+    setTask: (id, status, { reply = null, error = null } = {}) => q.setTask.run(status, reply, error, id),
+    task: id => {
+      const t = q.getTask.get(id);
+      return t && { ...t, steps: q.stepsOf.all(id) };
+    },
+    tasks: (limit = 50) => q.listTasks.all(limit).map(t => ({ ...t, steps: q.stepsOf.all(t.id) })),
+    addStep: (taskId, seq, agent, task) => Number(q.insStep.run(taskId, seq, agent, task).lastInsertRowid),
+    startStep: id => q.startStep.run(id),
+    endStep: (id, status, { output = null, error = null } = {}) => q.endStep.run(status, output, error, id),
+    logEvent: (type, data) => Number(q.insEvent.run(type, JSON.stringify(data)).lastInsertRowid),
+    events: (limit = 60) => q.recentEvents.all(limit).map(e => ({ id: e.id, type: e.type, at: e.at, ...JSON.parse(e.data) })),
+    doneCounts: () => Object.fromEntries(q.doneCount.all().map(r => [r.agent, r.n])),
+  };
+}
