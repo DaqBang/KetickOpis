@@ -183,3 +183,68 @@ test('Marketer tidak membuat salah padan: Editor tanpa Writer sebelumnya tidak m
   assert.equal(r.store.lib.list({ agent: 'writer' }).length, 0);
   assert.equal(r.store.lib.list({ agent: 'editor' }).length, 1);
 });
+
+// ---------- B-9: semakan visual oleh CEO ----------
+
+const { imageSize, checkVisuals } = await import('../visualcheck.js');
+const { reviewPrompt } = await import('../agents.js');
+
+// PNG minimum dengan kepala sah: cukup untuk bacaan saiz.
+const png = (w, h) => {
+  const b = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b);
+  b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20);
+  return b;
+};
+const jpeg = (w, h) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0, 0, 0xff, 0xc0, 0x00, 0x0b, 8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 0x11, 0]);
+
+test('imageSize baca PNG, JPEG dan GIF, dan null untuk yang tak dikenali', () => {
+  assert.deepEqual(imageSize(png(1080, 1350)), [1080, 1350]);
+  assert.deepEqual(imageSize(jpeg(1200, 630)), [1200, 630]);
+  const gif = Buffer.alloc(10); gif.write('GIF89a', 0, 'latin1'); gif.writeUInt16LE(320, 6); gif.writeUInt16LE(200, 8);
+  assert.deepEqual(imageSize(gif), [320, 200]);
+  assert.equal(imageSize(Buffer.from('bukan gambar')), null);
+});
+
+test('saiz salah dikesan, saiz betul senyap', () => {
+  const bad = file('sal.png', png(1000, 1000)), good = file('btl.png', png(1080, 1080));
+  const notes = checkVisuals([{ agent: 'editor', format: 'ig_post', output: `a ${bad}` }], {});
+  assert.match(notes, /Langkah 1: sal\.png bersaiz 1000 x 1000 tetapi patut 1080 x 1080/);
+  assert.equal(checkVisuals([{ agent: 'editor', format: 'ig_post', output: `a ${good}` }], {}), '');
+});
+
+test('gambar terlalu kecil tanpa jenis dikesan; tiada fail dilapor; video dilangkau', () => {
+  assert.match(checkVisuals([{ agent: 'editor', output: file('kcl.png', png(200, 150)) }], {}), /terlalu kecil/);
+  assert.match(checkVisuals([{ agent: 'editor', output: 'siap, tiada laluan' }], {}), /tiada fail ditemui/);
+  assert.equal(checkVisuals([{ agent: 'editor', format: 'video_reel', output: 'x' }], {}), '');
+});
+
+test('kalendar: saiz dibanding ikut platform post (TikTok 1080x1920, Facebook 1200x630)', () => {
+  const tt = file('kt.png', png(1080, 1080)), fb = file('kf.png', png(1200, 630));
+  const out = `=== POST 1 ===\n${fb}\n=== POST 3 ===\n${tt}`;
+  const notes = checkVisuals([{ agent: 'writer', format: 'kalendar', output: CAL(3) }, { agent: 'editor', output: out }], {});
+  assert.match(notes, /kt\.png bersaiz 1080 x 1080 tetapi patut 1080 x 1920/);
+  assert.doesNotMatch(notes, /kf\.png/);
+});
+
+test('logo tiada dilapor', () => {
+  const notes = checkVisuals([{ agent: 'editor', format: 'ig_post', output: file('lg.png', png(1080, 1080)) }], { editor: { logo: '/tmp/tiada-logo.png' } });
+  assert.match(notes, /fail logo[^]*tidak ditemui/);
+});
+
+test('prompt semakan CEO ada nota automatik dan senarai semak bila ada Editor, dan tiada bila tiada', () => {
+  const s = settings();
+  const bad = file('rv.png', png(900, 900));
+  const withEd = reviewPrompt('Poster', [{ agent: 'editor', task: 'Poster', format: 'ig_post', output: bad }], s);
+  assert.match(withEd, /Semakan automatik visual Editor/);
+  assert.match(withEd, /bersaiz 900 x 900/);
+  assert.match(withEd, /SEMAKAN:/);
+  const noEd = reviewPrompt('Tulis', [{ agent: 'writer', task: 'x', output: 'CAPTION: a' }], s);
+  assert.doesNotMatch(noEd, /visual Editor|SEMAKAN:/);
+});
+
+test('Editor diminta tulis baris SEMAKAN untuk gambar tetapi bukan video', () => {
+  const s = settings();
+  assert.match(workerPrompt({ agent: 'editor', task: 'p', format: 'ig_post' }, 'a', null, s), /baris "SEMAKAN:"/);
+  assert.doesNotMatch(workerPrompt({ agent: 'editor', task: 'v', format: 'video_reel' }, 'a', null, s), /baris "SEMAKAN:"/);
+});

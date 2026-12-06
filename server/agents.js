@@ -2,9 +2,11 @@ import { DEFAULTS, companyText } from './settings.js';
 import { writerBlock, checkWriting, variantBlock } from './writer.js';
 import { formatBlock, formatList, structure, keyName } from './formats.js';
 import { editorBlock, editorVariants, editorVariantBlock } from './editor.js';
-import { visualBlock, visualList } from './visuals.js';
+import { visualBlock, visualList, VISUALS } from './visuals.js';
+const VISUALS_IMG = step => VISUALS[step.format]?.kind !== 'video';
 import { toolsBlock, wantsTools } from './editortools.js';
 import { visualBrief } from './brief.js';
+import { checkVisuals, VISUAL_CHECKLIST } from './visualcheck.js';
 
 // Senarai agent Ai Office. `id` mesti sama dengan id agent dalam OpenClaw
 // (`openclaw agents list`).
@@ -77,6 +79,7 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
     p += visualBlock(step.format) + (wantsTools(step) ? toolsBlock() : '');
     const e = settings?.editor || DEFAULTS.editor;
     if (editorVariants(step, e)) p += editorVariantBlock(e.variasi);
+    if (VISUALS_IMG(step)) p += '\n\nDi hujung balasan, tulis satu baris "SEMAKAN:" yang jujur: saiz sepadan atau tidak, teks cukup besar, logo dan teks tetap ada atau tiada, nombor hubungi sama tepat dengan arahan. Kalau ada yang tidak dapat dibuat, tulis apa dan kenapa. Jangan tulis ok kalau tidak pasti.';
   }
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
@@ -106,6 +109,14 @@ function writerCheck(results, settings) {
   return notes.length ? `Semakan automatik gaya Writer:\n${notes.join('\n')}\n\n` : '';
 }
 
+// Semakan automatik visual Editor, dan senarai semak untuk CEO bila ada hasil Editor.
+function visualCheck(results, settings) {
+  if (!results.some(r => r.agent === 'editor')) return '';
+  let notes = '';
+  try { notes = checkVisuals(results, settings); } catch (e) { console.error('[semakan visual]', e.message); }
+  return notes + VISUAL_CHECKLIST;
+}
+
 // Semakan CEO selepas semua langkah siap. Bahagian format JSON tetap, tidak boleh diedit.
 export function reviewPrompt(instruction, results, settings = DEFAULTS, canRedo = true, rejected = [], ctx = null) {
   const work = results.map((r, i) => `Langkah ${i + 1} (${r.agent}): ${r.task}\nHasil:\n"""\n${clip(r.output)}\n"""`).join('\n\n');
@@ -120,7 +131,7 @@ Hasil kerja pasukan:
 
 ${work}
 
-${writerCheck(results, settings)}${rejected.length ? 'Langkah yang DITOLAK oleh pemilik (tidak dijalankan):\n' + rejected.map(r => `- ${r.agent}: ${r.task}${r.note ? ' (sebab: ' + r.note + ')' : ''}`).join('\n') + '\n\n' : ''}`;
+${writerCheck(results, settings)}${visualCheck(results, settings)}${rejected.length ? 'Langkah yang DITOLAK oleh pemilik (tidak dijalankan):\n' + rejected.map(r => `- ${r.agent}: ${r.task}${r.note ? ' (sebab: ' + r.note + ')' : ''}`).join('\n') + '\n\n' : ''}`;
   p += canRedo
     ? `Balas HANYA dengan JSON, tanpa teks lain, ikut bentuk ini:
 {"summary":"laporan ringkas kepada pemilik dalam Bahasa Malaysia","redo":[{"step":1,"feedback":"apa yang perlu dibaiki, dengan jelas"}]}
