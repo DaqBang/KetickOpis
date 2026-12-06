@@ -40,7 +40,7 @@ export function saveWaSettings(store, input = {}) {
 }
 
 const clip = (t, n) => (t.length > n ? t.slice(0, n) + '\n[...]' : t);
-const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
+const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer (atau *pilih 12 2*)\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
 const NAMES = { writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster', ceo: 'CEO' };
 const DECIDE_RE = /^(lulus|tolak)\b\s*#?(\d+)?\s*([\s\S]*)$/i;
 
@@ -146,6 +146,22 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
         return send(jid, { text: approve ? `👍 Tugasan #${id} diluluskan. Pasukan sambung kerja.` : `✋ Langkah dalam tugasan #${id} ditolak. CEO akan sambung tanpa langkah itu.` });
       } catch (e) { return send(jid, { text: e.message }); }
     }
+    // "pilih 2" (satu tugasan menunggu, atau balas mesej versi) atau "pilih 12 2".
+    const pk = text.match(/^pilih\s+(?:#?(\d+)\s+)?(\d)\s*$/i);
+    if (pk) {
+      let id = pk[1] ? Number(pk[1]) : linked;
+      if (!id) {
+        const w = office.awaiting().filter(t => t.steps.some(s => s.variants && s.chosen == null));
+        if (w.length !== 1) return send(jid, { text: w.length ? `Ada ${w.length} tugasan menunggu pilihan: ${w.map(t => '#' + t.id).join(', ')}. Sebut nombornya, contoh *pilih ${w[0].id} 1*.` : 'Tiada tugasan yang menunggu pilihan versi.' });
+        id = w[0].id;
+      }
+      try {
+        office.choose(id, Number(pk[2]));
+        replyTo.set(id, replyTo.get(id) || jid);
+        return send(jid, { text: `👍 Versi ${pk[2]} dipilih untuk tugasan #${id}. Pasukan sambung kerja.` });
+      } catch (e) { return send(jid, { text: e.message }); }
+    }
+    if (/^pilih\b/i.test(text)) return send(jid, { text: 'Tulis nombor versi, contoh *pilih 2*, atau *pilih 12 2* untuk tugasan #12.' });
     const c = text.match(/^cuba(?:\s+semula)?\s*#?(\d+)?\s*$/i);
     if (c) {
       const id = c[1] ? Number(c[1]) : linked;
@@ -221,6 +237,16 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     if (!owner || st.status !== 'connected') return;
     const jid = replyTo.get(e.taskId) || `${owner}@s.whatsapp.net`;
     const t = store.task(e.taskId);
+    if (e.choose) {
+      let m = `✍️ Writer siapkan ${e.variants.length} versi untuk tugasan #${e.taskId}.\n${clip(t?.instruction || '', 150)}`;
+      e.variants.forEach((v, i) => {
+        const st = structure(v, e.format);
+        const ready = st?.ready && st.sections.every(x => st.ready.includes(x.text)) ? st.ready : v;
+        m += `\n\n*Versi ${i + 1}*\n${clip(ready, 1500)}`;
+      });
+      m += `\n\nBalas *pilih 1*${e.variants.length > 2 ? ', *pilih 2* atau *pilih 3*' : ' atau *pilih 2*'}.`;
+      return remember(await send(jid, { text: clip(m, 12000) }), e.taskId);
+    }
     let msg = `⏸️ Tugasan #${e.taskId} perlukan kelulusan kau.\n${clip(t?.instruction || '', 150)}\n\n*${NAMES[e.agent] || e.agent} akan:* ${clip(e.task || '', 600)}`;
     if (e.preview) msg += `\n\n*Hasil ${NAMES[e.preview.agent] || e.preview.agent}:*\n${clip(e.preview.output, 2500)}`;
     msg += `\n\nBalas *lulus ${e.taskId}* atau *tolak ${e.taskId} sebab*.\nBoleh tambah catatan, contoh: *lulus ${e.taskId} post pukul 8 malam*`;

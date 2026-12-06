@@ -1,5 +1,5 @@
 import { DEFAULTS, companyText } from './settings.js';
-import { writerBlock, checkWriting } from './writer.js';
+import { writerBlock, checkWriting, variantBlock } from './writer.js';
 import { formatBlock, formatList, structure, keyName } from './formats.js';
 
 // Senarai agent Ai Office. `id` mesti sama dengan id agent dalam OpenClaw
@@ -60,7 +60,11 @@ Kalau arahan tidak perlukan pasukan, beri "steps": [].`;
 export function workerPrompt(step, instruction, previous, settings, prior) {
   const style = step.agent === 'writer' ? writerBlock(settings?.writer || DEFAULTS.writer) : '';
   let p = `${style}${companyBlock(settings)}Arahan asal pemilik: "${instruction}"\n\nTugasan kau: ${step.task}`;
-  if (step.agent === 'writer') p += formatBlock(step.format);
+  if (step.agent === 'writer') {
+    p += formatBlock(step.format);
+    const n = settings?.writer?.variasi || 1;
+    if (n > 1 && !step.single) p += variantBlock(n);
+  }
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
   // Teks siap post dari Writer: Marketer dan Blaster guna terus, tanpa tulis semula.
@@ -111,7 +115,8 @@ Kalau semua hasil sudah elok, beri "redo": []. Minta pembetulan hanya untuk kesi
 }
 
 export function redoPrompt(step, instruction, input, feedback, settings) {
-  let p = workerPrompt(step, instruction, input, settings);
+  // Pembetulan: satu versi sahaja.
+  let p = workerPrompt({ ...step, single: true }, instruction, input, settings);
   p += `\n\nCEO sudah semak hasil kau untuk tugasan ini dan minta pembetulan:\n"""\n${feedback}\n"""`;
   p += '\nBuat semula hasil kerja penuh dengan pembetulan itu. Kalau ada fail, simpan sebagai fail baharu dan tulis laluan penuhnya.';
   return p;

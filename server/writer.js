@@ -38,7 +38,10 @@ export const WRITER_DEFAULTS = {
   larangan: '',
   cta: '',
   hashtag: '',
+  // Bilangan versi setiap tugasan Writer. 1 = satu versi sahaja. 2 atau 3: pemilik pilih satu sebelum agent lain sambung.
+  variasi: 1,
 };
+export const MAX_VARIASI = 3;
 
 const str = v => (typeof v === 'string' ? v : '');
 
@@ -48,6 +51,7 @@ export function loadWriter(store) {
   if (str(s.prompt).trim()) w.prompt = s.prompt;
   if (LANGS[s.bahasa]) w.bahasa = s.bahasa;
   if (EMOJIS[s.emoji]) w.emoji = s.emoji;
+  if (Number.isInteger(s.variasi) && s.variasi >= 1 && s.variasi <= MAX_VARIASI) w.variasi = s.variasi;
   for (const f of WRITER_FIELDS) if (typeof s[f.key] === 'string') w[f.key] = s[f.key];
   return w;
 }
@@ -59,7 +63,10 @@ export function saveWriter(store, input) {
   if (prompt.length > WRITER_PROMPT_MAX) throw new Error(`Prompt Writer terlalu panjang (had ${WRITER_PROMPT_MAX} aksara)`);
   if (!LANGS[input.bahasa]) throw new Error('Pilihan bahasa tidak sah');
   if (!EMOJIS[input.emoji]) throw new Error('Pilihan emoji tidak sah');
-  const w = { prompt, bahasa: input.bahasa, emoji: input.emoji };
+  // Klien lama tidak hantar variasi: kekalkan nilai sedia ada.
+  const variasi = input.variasi === undefined ? loadWriter(store).variasi : Number(input.variasi);
+  if (!Number.isInteger(variasi) || variasi < 1 || variasi > MAX_VARIASI) throw new Error(`Bilangan versi mesti 1 hingga ${MAX_VARIASI}`);
+  const w = { prompt, bahasa: input.bahasa, emoji: input.emoji, variasi };
   for (const f of WRITER_FIELDS) {
     const v = input[f.key] ?? '';
     if (typeof v !== 'string') throw new Error(`${f.label}: mesti teks`);
@@ -104,4 +111,23 @@ export function checkWriting(text, w = WRITER_DEFAULTS) {
     banned: wordList(w.larangan).filter(x => has(t, x)),
     missing: wordList(w.wajib).filter(x => !has(t, x)),
   };
+}
+
+// Arahan beberapa versi. Setiap versi lengkap dengan semua bahagian berlabel jenis tulisan.
+export function variantBlock(n) {
+  return `\n\nTulis ${n} VERSI yang berbeza (hook, sudut atau gaya berbeza), supaya pemilik boleh pilih satu.
+Mulakan setiap versi dengan baris sendiri: ${Array.from({ length: n }, (_, i) => `=== VERSI ${i + 1} ===`).join(', ')}.
+Setiap versi mesti lengkap dan ikut format di atas (termasuk semua label bahagian). Jangan tulis apa-apa sebelum versi pertama atau selepas versi terakhir.`;
+}
+
+// Pecahkan hasil kepada versi. Kurang dari 2 versi dijumpai: [] (anggap satu hasil biasa).
+const VRE = /^[ \t]*(?:#{1,4}[ \t]*)?(?:\*{1,2})?[ \t]*=*[ \t]*VERSI[ \t]*(\d+)[ \t]*=*[ \t]*(?:\*{1,2})?[ \t]*:?[ \t]*(?:\*{1,2})?[ \t]*$/i;
+export function splitVariants(text) {
+  const out = [];
+  let cur = null;
+  for (const line of str(text).split(/\r?\n/)) {
+    if (VRE.test(line)) { cur = []; out.push(cur); } else if (cur) cur.push(line);
+  }
+  const vs = out.map(l => l.join('\n').trim()).filter(Boolean);
+  return vs.length >= 2 ? vs.slice(0, MAX_VARIASI) : [];
 }

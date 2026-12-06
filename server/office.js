@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { AGENTS, WORKERS, ceoPrompt, workerPrompt, reviewPrompt, redoPrompt, fallbackPlan } from './agents.js';
 import { pickJsonObject } from './openclaw.js';
 import { loadSettings } from './settings.js';
+import { splitVariants } from './writer.js';
 import { classify } from './recovery.js';
 import { detectFormat, validFormat, stepKey } from './formats.js';
 
@@ -50,8 +51,10 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
   }
 
   // Pelan disimpan dalam tasks.plan supaya tugasan yang menunggu kelulusan boleh disambung,
-  // walaupun server dihidupkan semula. Setiap langkah: { agent, task, output?, decision?, note? }.
+  // walaupun server dihidupkan semula. Setiap langkah: { agent, task, format?, output?, decision?, note?, variants?, chosen?, seq? }.
   const pending = s => s.output === undefined && s.decision !== 'rejected';
+  // Langkah Writer yang sudah siap tetapi menunggu pemilik pilih versi.
+  const choosing = s => s.output === undefined && Array.isArray(s.variants);
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // Panggil agent dengan cubaan semula automatik untuk ralat sementara.
@@ -105,6 +108,7 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
       for (let i = 0; i < plan.steps.length; i++) {
         const s = plan.steps[i];
         if (!pending(s)) continue;
+        if (s.variants) { store.setTask(id, 'awaiting'); return; } // masih menunggu pilihan versi
         if (gated.has(s.agent) && s.decision !== 'approved') {
           store.setTask(id, 'awaiting');
           const prev = inputFor(plan, i);
@@ -113,7 +117,18 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
         }
         const input = inputFor(plan, i);
         const task = s.note ? `${s.task}\nCatatan pemilik semasa lulus: ${s.note}` : s.task;
-        s.output = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task }, instruction, input, settings, ctx?.latest[stepKey(s)] ?? (s.agent === 'writer' ? undefined : ctx?.latest[s.agent])), input?.agent || 'ceo', sk, s.format);
+        const out = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task }, instruction, input, settings, ctx?.latest[stepKey(s)] ?? (s.agent === 'writer' ? undefined : ctx?.latest[s.agent])), input?.agent || 'ceo', sk, s.format);
+        // Writer beri beberapa versi: berhenti dan tunggu pemilik pilih satu.
+        const vs = s.agent === 'writer' && settings.writer.variasi > 1 ? splitVariants(out) : [];
+        if (vs.length) {
+          s.variants = vs; s.seq = seq;
+          store.setVariants(id, seq, vs);
+          store.savePlan(id, plan);
+          store.setTask(id, 'awaiting');
+          emit('task', { taskId: id, status: 'awaiting', choose: true, step: i + 1, agent: s.agent, format: s.format, variants: vs });
+          return;
+        }
+        s.output = out;
         store.savePlan(id, plan);
       }
 
@@ -165,6 +180,7 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
     const t = store.task(Number(id));
     if (!t || t.status !== 'awaiting' || !t.plan) throw new Error(`Tugasan #${id} tidak menunggu kelulusan`);
     const plan = JSON.parse(t.plan);
+    if (plan.steps.some(choosing)) throw new Error(`Tugasan #${t.id} menunggu kau pilih versi Writer dulu`);
     const s = plan.steps.find(x => pending(x) && x.decision !== 'approved');
     if (!s) throw new Error(`Tugasan #${id} tidak menunggu kelulusan`);
     note = String(note || '').trim().slice(0, 1000);
@@ -178,6 +194,25 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
     store.savePlan(t.id, plan);
     store.setTask(t.id, 'queued');
     emit('approval', { taskId: t.id, approved: !!approve, agent: s.agent, note });
+    queue.push(t.id);
+    pump();
+    return store.task(t.id);
+  }
+  // Pemilik pilih satu versi Writer (bermula dari 1). Versi itu jadi hasil langkah dan dihantar kepada langkah seterusnya.
+  function choose(id, n) {
+    const t = store.task(Number(id));
+    const plan = t?.status === 'awaiting' && t.plan ? JSON.parse(t.plan) : null;
+    const s = plan?.steps.find(choosing);
+    if (!s) throw new Error(`Tugasan #${id} tidak menunggu pilihan versi`);
+    n = Number(n);
+    if (!Number.isInteger(n) || n < 1 || n > s.variants.length) throw new Error(`Pilih versi 1 hingga ${s.variants.length}`);
+    s.output = s.variants[n - 1];
+    s.chosen = n;
+    delete s.variants;
+    store.chooseStep(t.id, s.seq, s.output, n);
+    store.savePlan(t.id, plan);
+    store.setTask(t.id, 'queued');
+    emit('choice', { taskId: t.id, agent: s.agent, chosen: n });
     queue.push(t.id);
     pump();
     return store.task(t.id);
@@ -262,7 +297,7 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
   }
 
   return {
-    bus, submit, decide, awaiting, retry,
+    bus, submit, decide, choose, awaiting, retry,
     agents: () => {
       const done = store.doneCounts();
       return AGENTS.map(a => ({ ...a, ...state[a.id], done: done[a.id] || 0 }));

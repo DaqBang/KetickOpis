@@ -310,3 +310,23 @@ test('laporan siap: setiap jenis tulisan Writer dihantar, caption sebagai teks s
   assert.match(txt, /\*Writer \(Broadcast WhatsApp\)\*\nSalam boss\./);
   assert.doesNotMatch(txt, /CAPTION:/);
 });
+
+test('versi Writer: bot hantar semua versi, pemilik balas pilih 2', async () => {
+  const { store, office, sock } = await setup({ worker: '=== VERSI 1 ===\nCAPTION: Satu\n=== VERSI 2 ===\nCAPTION: Dua' });
+  const { saveWriter, WRITER_DEFAULTS } = await import('../writer.js');
+  saveWriter(store, { ...WRITER_DEFAULTS, variasi: 2 });
+  const aw = new Promise(res => office.bus.on('event', e => { if (e.type === 'task' && e.status === 'awaiting') res(); }));
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom('60123456789@s.whatsapp.net', 'Caption FB')] });
+  await aw; await tick();
+  const ask = sock.sent.find(m => /versi untuk tugasan/.test(m.c.text || ''));
+  assert.match(ask.c.text, /\*Versi 1\*\nSatu[^]*\*Versi 2\*\nDua[^]*pilih 2/);
+  const done = waitDone(office);
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom('60123456789@s.whatsapp.net', 'pilih 2')] });
+  await done; await tick();
+  assert.ok(sock.sent.some(m => /Versi 2 dipilih untuk tugasan #1/.test(m.c.text || '')));
+  assert.equal(store.task(1).steps[0].chosen, 2);
+  sock.ev.emit('messages.upsert', { type: 'notify', messages: [msgFrom('60123456789@s.whatsapp.net', 'pilih 12')] });
+  await tick();
+  assert.match(sock.sent.at(-1).c.text, /Tulis nombor versi/);
+  assert.equal(store.tasks().length, 1);
+});

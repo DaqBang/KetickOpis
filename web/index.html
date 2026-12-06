@@ -131,6 +131,8 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .reply{margin:0;color:var(--mut);font-style:italic}
 .apbox{border:2px solid #e0b43c;border-radius:12px;padding:10px 12px;display:grid;gap:8px;background:light-dark(#fffaeb,#2a2614)}
 .apbox b{font-family:Fredoka,Nunito,sans-serif;font-weight:600}
+.chbox .ver{display:grid;gap:6px;border-top:1px dashed var(--line);padding-top:8px}.chbox .ph{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chbox .apok{min-height:40px}.chs{margin:4px 0 0;color:var(--ok);font-weight:700;font-size:14px}
 .apbox textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--card);color:var(--ink);font-size:15px;min-height:44px;resize:vertical}
 .apbtn{display:flex;gap:8px;flex-wrap:wrap}.apbtn button{min-height:44px;border-radius:10px;padding:0 18px;font-weight:700;border:0}
 .apok{background:var(--ok);color:#fff}.apno{background:transparent;color:var(--ink);border:1px solid var(--line)!important}
@@ -342,6 +344,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
         <div class="row2">
           <div class="fld"><label for="wrLang">Bahasa</label><select id="wrLang"></select></div>
           <div class="fld"><label for="wrEmoji">Emoji</label><select id="wrEmoji"></select></div>
+          <div class="fld"><label for="wrVar">Bilangan versi</label><select id="wrVar"><option value="1">1 versi</option><option value="2">2 versi, aku pilih</option><option value="3">3 versi, aku pilih</option></select></div>
         </div>
         <div class="fld"><label for="wr-nada">Nada</label><textarea id="wr-nada" data-w="nada" maxlength="500" rows="2" placeholder="Cth: Mesra, yakin dan jujur. Jangan hard-sell."></textarea></div>
         <div class="fld"><label for="wr-cta">Ajakan bertindak (CTA)</label><input id="wr-cta" data-w="cta" maxlength="300" placeholder="Cth: WhatsApp kami sekarang di 01x-xxx xxxx untuk sebut harga percuma"></div>
@@ -468,12 +471,14 @@ function describe(e) {
     if (e.status === 'planning') return ['ceo', 'sedang merancang'];
     if (e.status === 'running') return ['ceo', e.agents?.length ? 'agihkan kepada ' + e.agents.map(a => NAME[a] || a).join(' → ') : 'jawab terus tanpa pasukan'];
     if (e.status === 'reviewing') return ['ceo', `semak hasil tugasan #${e.taskId}`];
+    if (e.status === 'awaiting' && e.choose) return ['writer', `tugasan #${e.taskId}: ${e.variants.length} versi siap, tunggu kau pilih`];
     if (e.status === 'awaiting') return ['ceo', `tugasan #${e.taskId}: tunggu kelulusan sebelum ${NAME[e.agent] || e.agent} mula`];
     if (e.status === 'running' && e.resumed) return ['ceo', `sambung tugasan #${e.taskId}`];
     if (e.status === 'done') return ['ceo', `tugasan #${e.taskId} siap` + (e.summary ? ': ' + short(e.summary, 100) : '')];
     if (e.status === 'error') return ['system', `tugasan #${e.taskId} gagal: ${short(e.error, 120)}`];
   }
   if (e.type === 'retry') return [e.agent, `gagal (${e.kind}), cuba semula ${e.attempt}/${e.of} dalam ${e.waitSec} saat: ${short(e.error, 80)}`];
+  if (e.type === 'choice') return ['system', `tugasan #${e.taskId}: versi ${e.chosen} Writer dipilih`];
   if (e.type === 'approval') return ['system', `tugasan #${e.taskId}: ${NAME[e.agent] || e.agent} ${e.approved ? 'diluluskan' : 'ditolak'}${e.note ? ' (' + short(e.note, 60) + ')' : ''}`];
   if (e.type === 'review' && e.status === 'error') return ['system', `semakan CEO tugasan #${e.taskId} gagal, hasil diserah tanpa semakan`];
   if (e.type === 'step') {
@@ -484,7 +489,7 @@ function describe(e) {
   return null;
 }
 
-const STL = { queued: 'Menunggu', planning: 'CEO merancang', running: 'Sedang dibuat', reviewing: 'CEO menyemak', awaiting: 'Tunggu kelulusan', rejected: 'Ditolak', done: 'Siap', error: 'Gagal' };
+const STL = { queued: 'Menunggu', planning: 'CEO merancang', running: 'Sedang dibuat', reviewing: 'CEO menyemak', awaiting: 'Tunggu kau', rejected: 'Ditolak', done: 'Siap', error: 'Gagal' };
 const CAN_SHARE = (() => { try { return !!navigator.canShare?.({ files: [new File(['x'], 'x.png', { type: 'image/png' })] }); } catch { return false; } })();
 const fileUrl = (f, dl) => '/api/file?path=' + encodeURIComponent(f.path) + (dl ? '&download=1' : '') + (TOKEN ? '&token=' + encodeURIComponent(TOKEN) : '');
 const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
@@ -514,17 +519,25 @@ function taskHtml(t, open) {
     <summary><span class="ins">#${t.id} ${t.parent_id ? `<span class="par">↪ #${t.parent_id}</span> ` : ''}${esc(t.instruction)}</span><span class="st ${esc(t.status)}">${STL[t.status] || esc(t.status)}</span>
     <span class="meta">${esc(hhmm(t.created_at))}${t.steps?.length ? ' · ' + t.steps.map(s => esc(NAME[s.agent] || s.agent)).join(' → ') : ''}${t.steps?.some(s => s.files?.length) ? ' · ada fail' : ''}</span></summary>
     <div class="body">
-      ${t.status === 'awaiting' ? approvalHtml(t) : ''}
+      ${t.status === 'awaiting' && !t.steps?.some(choosing) ? approvalHtml(t) : ''}
       ${t.summary ? `<p class="sum"><b>Laporan CEO</b>${esc(t.summary)}</p>` : ''}
       ${t.reply ? `<p class="reply">CEO: ${esc(t.reply)}</p>` : ''}
       ${t.status === 'error' ? `<p class="err">${esc(t.error || 'Gagal')}</p><button type="button" class="rty" data-retry="${t.id}">🔁 Cuba semula</button>` : ''}
       ${(t.steps || []).map(s => `<div class="stp"><h3><span style="color:${LOOK[s.agent]?.c || 'inherit'}">${esc(NAME[s.agent] || s.agent)}${s.format && FMT[s.format] ? ` <span class="fmt">${esc(FMT[s.format])}</span>` : ''}</span><span class="st ${esc(s.status)}">${STL[s.status] || esc(s.status)}</span></h3>
         <p class="tk">${esc(s.task)}</p>
         ${filesHtml(s.files)}
-        ${s.output ? (s.parts ? partsHtml(t, s) : `<pre class="out">${esc(s.output)}</pre><button type="button" class="cp" data-copy="${t.id}:${s.seq}">Salin hasil</button>`) : ''}
+        ${choosing(s) && t.status === 'awaiting' ? chooseHtml(t, s) : s.output ? (s.chosen ? `<p class="chs">✓ Versi ${s.chosen} dipilih</p>` : '') + (s.parts ? partsHtml(t, s) : `<pre class="out">${esc(s.output)}</pre><button type="button" class="cp" data-copy="${t.id}:${s.seq}">Salin hasil</button>`) : ''}
         ${s.error ? `<p class="err">${esc(s.error)}</p>` : ''}</div>`).join('')}
       ${t.status === 'done' || t.status === 'error' ? `<div class="fup"><textarea data-fupin="${t.id}" rows="1" aria-label="Susulan untuk tugasan #${t.id}" placeholder="Minta perubahan, cth: tukar warna merah"></textarea><button type="button" data-fup="${t.id}">Susulan</button></div>` : ''}
     </div></details>`;
+}
+// Versi Writer yang menunggu pemilik pilih satu.
+const choosing = s => s.variants?.length && s.chosen == null;
+function chooseHtml(t, s) {
+  return `<div class="apbox chbox"><span><b>Writer siapkan ${s.variants.length} versi. Pilih satu.</b> Versi itu dihantar kepada agent seterusnya.</span>
+    ${s.variants.map((v, i) => `<div class="ver"><div class="ph"><b>Versi ${i + 1}</b><button type="button" class="apok" data-pick="${t.id}:${i + 1}">Pilih versi ${i + 1}</button></div>
+      ${v.parts ? v.parts.sections.map(x => `<div class="part"><div class="ph"><b>${esc(PLBL[x.label] || x.label)}</b></div><pre class="out">${esc(x.text)}</pre></div>`).join('') : `<pre class="out">${esc(v.text)}</pre>`}</div>`).join('')}
+    <small class="fmsg" role="status"></small></div>`;
 }
 // Hasil Writer ikut bahagian (server/formats.js): butang salin untuk setiap bahagian dan untuk teks siap post.
 const PLBL = { CAPTION: 'Caption', HASHTAG: 'Hashtag', SKRIP: 'Skrip', MESEJ: 'Mesej', TAJUK: 'Tajuk', ARTIKEL: 'Artikel',
@@ -576,6 +589,14 @@ $('tasks').addEventListener('click', async e => {
       ta.value = ''; $('msg').textContent = `Susulan untuk #${fb.dataset.fup} dihantar.`;
     } catch (err) { $('msg').textContent = 'Gagal hantar susulan: ' + err.message; }
     fb.disabled = false;
+    return;
+  }
+  const pk = e.target.closest('[data-pick]');
+  if (pk) {
+    const [id, n] = pk.dataset.pick.split(':'), box = pk.closest('.chbox');
+    box.querySelectorAll('button').forEach(b => (b.disabled = true));
+    try { await api(`/api/tasks/${id}/choose`, { method: 'POST', body: JSON.stringify({ n: Number(n) }) }); refreshTasks(); }
+    catch (err) { box.querySelector('.fmsg').textContent = 'Gagal: ' + err.message; box.querySelectorAll('button').forEach(b => (b.disabled = false)); }
     return;
   }
   const ab = e.target.closest('[data-ap]');
@@ -655,7 +676,7 @@ function onEvent(e) {
   if (e.type === 'whatsapp') { waShow(e); return; }
   const d = describe(e); if (d) log(d[0], d[1], e.at);
   animate(e);
-  if (e.type === 'task' || e.type === 'step' || e.type === 'approval' || e.type === 'retry') refreshTasks();
+  if (e.type === 'task' || e.type === 'step' || e.type === 'approval' || e.type === 'retry' || e.type === 'choice') refreshTasks();
   if (agOpen && (e.type === 'task' || e.type === 'step' || e.type === 'agent' || e.type === 'approval')) { clearTimeout(agT); agT = setTimeout(loadAgent, 400); }
 }
 
@@ -811,6 +832,7 @@ async function openWriter() {
     $('wrLang').innerHTML = opts(j.langs, w.bahasa);
     $('wrEmoji').innerHTML = opts({ tiada: 'Tiada emoji', sikit: 'Sedikit (1–3)', banyak: 'Banyak' }, w.emoji);
     for (const el of $('wrForm').querySelectorAll('[data-w]')) el.value = w[el.dataset.w] || '';
+    $('wrVar').value = String(w.variasi || 1);
     $('wrPrompt').value = w.prompt;
     wrCount(); wrDirty = false; m.textContent = '';
   } catch (err) {
@@ -834,7 +856,7 @@ $('wrReset').addEventListener('click', () => {
 });
 $('wrForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const body = { prompt: $('wrPrompt').value, bahasa: $('wrLang').value, emoji: $('wrEmoji').value };
+  const body = { prompt: $('wrPrompt').value, bahasa: $('wrLang').value, emoji: $('wrEmoji').value, variasi: Number($('wrVar').value) };
   for (const el of $('wrForm').querySelectorAll('[data-w]')) body[el.dataset.w] = el.value;
   $('wrSave').disabled = true; $('wrMsg').textContent = 'Menyimpan…'; $('wrMsg').classList.remove('bad');
   try {
