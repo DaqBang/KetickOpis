@@ -409,6 +409,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
         <legend>Jenama dan gaya visual</legend>
         <p class="hint">Editor ikut tetapan ini untuk semua poster, gambar dan video. Agent lain tidak terima tetapan ini.</p>
         <div class="fld"><label for="edGaya">Gaya visual</label><select id="edGaya"></select></div>
+        <div class="fld"><label for="edVar">Bilangan versi</label><select id="edVar"><option value="1">1 versi</option><option value="2">2 versi, aku pilih</option><option value="3">3 versi, aku pilih</option></select><span class="hint">Untuk poster dan gambar sahaja. Video sentiasa satu versi.</span></div>
         <div class="fld"><label for="ed-warna">Warna jenama</label><input id="ed-warna" data-e="warna" maxlength="300" placeholder="Cth: biru tua #0a3d91, putih, aksen oren #ff8a00"></div>
         <div class="fld"><label for="ed-logo">Logo (laluan fail)</label><input id="ed-logo" data-e="logo" maxlength="300" placeholder="Cth: ~/.openclaw/workspace-editor/brand/logo.png"></div>
         <div class="fld"><label for="ed-fon">Fon</label><input id="ed-fon" data-e="fon" maxlength="200" placeholder="Cth: Poppins Bold untuk tajuk, Roboto untuk teks lain"></div>
@@ -445,13 +446,13 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .li .vis{font-size:13px;color:var(--mut);margin:0}.dayh{font:600 15px Fredoka,Nunito,sans-serif;margin:8px 0 0}.li.past{opacity:.6}
 </style>
 <dialog class="setd" id="libDlg" aria-labelledby="libTitle">
-  <div class="seth"><h2 id="libTitle">📚 Pustaka tulisan</h2><button class="x" type="button" id="libClose" aria-label="Tutup">×</button></div>
+  <div class="seth"><h2 id="libTitle">📚 Pustaka tulisan dan visual</h2><button class="x" type="button" id="libClose" aria-label="Tutup">×</button></div>
   <div class="setb2">
     <div class="tabs" role="group" aria-label="Paparan">
-      <button type="button" data-tab="all" aria-pressed="true">Semua</button><button type="button" data-tab="star" aria-pressed="false">⭐ Pilihan</button><button type="button" data-tab="cal" aria-pressed="false">🗓️ Kalendar</button>
+      <button type="button" data-tab="all" aria-pressed="true">Semua</button><button type="button" data-tab="star" aria-pressed="false">⭐ Pilihan</button><button type="button" data-tab="cal" aria-pressed="false">🗓️ Kalendar</button><button type="button" data-tab="vis" aria-pressed="false">🎨 Visual</button>
     </div>
-    <div class="libbar"><input id="libQ" type="search" placeholder="Cari tulisan…" aria-label="Cari tulisan"><select id="libF" aria-label="Jenis tulisan"><option value="">Semua jenis</option></select></div>
-    <p class="hint" id="libHint">Tulisan Writer disimpan sendiri bila tugasan siap. ⭐ tulisan terbaik: Writer guna sebagai contoh gaya untuk jenis yang sama.</p>
+    <div class="libbar"><input id="libQ" type="search" placeholder="Cari…" aria-label="Cari dalam pustaka"><select id="libF" aria-label="Jenis"><option value="">Semua jenis</option></select></div>
+    <p class="hint" id="libHint">Tulisan Writer dan visual Editor disimpan sendiri bila tugasan siap. ⭐ tulisan terbaik: Writer guna sebagai contoh gaya untuk jenis yang sama. ⭐ pada visual hanya penanda.</p>
     <div class="libl" id="libList"></div>
   </div>
   <div class="setf"><span class="smsg" id="libMsg" role="status"></span><button class="btn2" type="button" id="libDone">Tutup</button></div>
@@ -637,15 +638,15 @@ function describe(e) {
     if (e.status === 'planning') return ['ceo', 'sedang merancang'];
     if (e.status === 'running') return ['ceo', e.agents?.length ? 'agihkan kepada ' + e.agents.map(a => NAME[a] || a).join(' → ') : 'jawab terus tanpa pasukan'];
     if (e.status === 'reviewing') return ['ceo', `semak hasil tugasan #${e.taskId}`];
-    if (e.status === 'awaiting' && e.choose) return ['writer', `tugasan #${e.taskId}: ${e.variants.length} versi siap, tunggu kau pilih`];
+    if (e.status === 'awaiting' && e.choose) return [e.agent || 'writer', `tugasan #${e.taskId}: ${e.variants.length} versi siap, tunggu kau pilih`];
     if (e.status === 'awaiting') return ['ceo', `tugasan #${e.taskId}: tunggu kelulusan sebelum ${NAME[e.agent] || e.agent} mula`];
     if (e.status === 'running' && e.resumed) return ['ceo', `sambung tugasan #${e.taskId}`];
     if (e.status === 'done') return ['ceo', `tugasan #${e.taskId} siap` + (e.summary ? ': ' + short(e.summary, 100) : '')];
     if (e.status === 'error') return ['system', `tugasan #${e.taskId} gagal: ${short(e.error, 120)}`];
   }
   if (e.type === 'retry') return [e.agent, `gagal (${e.kind}), cuba semula ${e.attempt}/${e.of} dalam ${e.waitSec} saat: ${short(e.error, 80)}`];
-  if (e.type === 'library') return ['writer', `simpan ${e.ids.length} tulisan ke Pustaka (tugasan #${e.taskId})`];
-  if (e.type === 'choice') return ['system', `tugasan #${e.taskId}: versi ${e.chosen} Writer dipilih`];
+  if (e.type === 'library') return [e.agent || 'writer', `simpan ${e.ids.length} ${e.agent === 'editor' ? 'visual' : 'tulisan'} ke Pustaka (tugasan #${e.taskId})`];
+  if (e.type === 'choice') return ['system', `tugasan #${e.taskId}: versi ${e.chosen} ${NAME[e.agent] || e.agent || 'Writer'} dipilih`];
   if (e.type === 'approval') return ['system', `tugasan #${e.taskId}: ${NAME[e.agent] || e.agent} ${e.approved ? 'diluluskan' : 'ditolak'}${e.note ? ' (' + short(e.note, 60) + ')' : ''}`];
   if (e.type === 'review' && e.status === 'error') return ['system', `semakan CEO tugasan #${e.taskId} gagal, hasil diserah tanpa semakan`];
   if (e.type === 'step') {
@@ -671,6 +672,23 @@ function filesHtml(files) {
       <span class="fact"><button type="button" class="dl" data-save="${esc(f.path)}">Simpan ke tablet</button>${CAN_SHARE ? `<button type="button" class="sh" data-share="${esc(f.path)}" data-name="${esc(f.name)}">Kongsi</button>` : ''}</span>
       <small class="fmsg" role="status"></small></figcaption>
   </figure>`).join('')}</div>`;
+}
+// Simpan ke tablet atau kongsi fail hasil agent (dari senarai tugasan dan dari pustaka).
+async function fileClick(e) {
+  const sv = e.target.closest('[data-save]'), sh = e.target.closest('[data-share]');
+  const b = sv || sh, msg = b.closest('figcaption').querySelector('.fmsg');
+  b.disabled = true; msg.textContent = sv ? 'Menyimpan…' : 'Menyediakan…';
+  try {
+    if (sv) {
+      const r = await api('/api/file/save', { method: 'POST', body: JSON.stringify({ path: b.dataset.save }) });
+      msg.textContent = 'Disimpan: Download/AiOffice/' + r.name;
+    } else {
+      const blob = await (await fetch(fileUrl({ path: b.dataset.share }))).blob();
+      await navigator.share({ files: [new File([blob], b.dataset.name, { type: blob.type })], title: b.dataset.name });
+      msg.textContent = '';
+    }
+  } catch (err) { msg.textContent = err.name === 'AbortError' ? '' : (sv ? 'Gagal: ' : 'Tak dapat kongsi: ') + err.message; }
+  b.disabled = false;
 }
 function approvalHtml(t) {
   let w = null;
@@ -701,8 +719,9 @@ function taskHtml(t, open) {
 // Versi Writer yang menunggu pemilik pilih satu.
 const choosing = s => s.variants?.length && s.chosen == null;
 function chooseHtml(t, s) {
-  return `<div class="apbox chbox"><span><b>Writer siapkan ${s.variants.length} versi. Pilih satu.</b> Versi itu dihantar kepada agent seterusnya.</span>
+  return `<div class="apbox chbox"><span><b>${esc(NAME[s.agent] || s.agent)} siapkan ${s.variants.length} versi. Pilih satu.</b> Versi itu dihantar kepada agent seterusnya.</span>
     ${s.variants.map((v, i) => `<div class="ver"><div class="ph"><b>Versi ${i + 1}</b><button type="button" class="apok" data-pick="${t.id}:${i + 1}">Pilih versi ${i + 1}</button></div>
+      ${filesHtml(v.files)}
       ${v.parts ? v.parts.sections.map(x => `<div class="part"><div class="ph"><b>${esc(PLBL[x.label] || x.label)}</b></div><pre class="out">${esc(x.text)}</pre></div>`).join('') : `<pre class="out">${esc(v.text)}</pre>`}</div>`).join('')}
     <small class="fmsg" role="status"></small></div>`;
 }
@@ -776,23 +795,7 @@ $('tasks').addEventListener('click', async e => {
     catch (err) { box.querySelector('.fmsg').textContent = 'Gagal: ' + err.message; box.querySelectorAll('button').forEach(b => (b.disabled = false)); }
     return;
   }
-  const sv = e.target.closest('[data-save]'), sh = e.target.closest('[data-share]');
-  if (sv || sh) {
-    const b = sv || sh, msg = b.closest('figcaption').querySelector('.fmsg');
-    b.disabled = true; msg.textContent = sv ? 'Menyimpan…' : 'Menyediakan…';
-    try {
-      if (sv) {
-        const r = await api('/api/file/save', { method: 'POST', body: JSON.stringify({ path: b.dataset.save }) });
-        msg.textContent = 'Disimpan: Download/AiOffice/' + r.name;
-      } else {
-        const blob = await (await fetch(fileUrl({ path: b.dataset.share }))).blob();
-        await navigator.share({ files: [new File([blob], b.dataset.name, { type: blob.type })], title: b.dataset.name });
-        msg.textContent = '';
-      }
-    } catch (err) { msg.textContent = err.name === 'AbortError' ? '' : (sv ? 'Gagal: ' : 'Tak dapat kongsi: ') + err.message; }
-    b.disabled = false;
-    return;
-  }
+  if (e.target.closest('[data-save],[data-share]')) { await fileClick(e); return; }
   const b = e.target.closest('[data-copy]'); if (!b) return;
   const [tid, seq, part] = b.dataset.copy.split(':');
   const s = tasks.find(t => t.id === Number(tid))?.steps.find(x => x.seq === Number(seq));
@@ -1051,6 +1054,7 @@ async function openEditor() {
     $('edGaya').innerHTML = opts(j.gaya, e.gaya);
     for (const el of $('edForm').querySelectorAll('[data-e]')) el.value = e[el.dataset.e] || '';
     $('edPrompt').value = e.prompt;
+    $('edVar').value = String(e.variasi || 1);
     $('edSizes').textContent = Object.values(j.visuals).map(v => `${v.name}: ${v.w} x ${v.h}${v.kind === 'video' ? ' (video)' : ''}`).join(' · ');
     edCount(); edDirty = false; m.textContent = '';
   } catch (err) {
@@ -1074,7 +1078,7 @@ $('edReset').addEventListener('click', () => {
 });
 $('edForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const body = { prompt: $('edPrompt').value, gaya: $('edGaya').value };
+  const body = { prompt: $('edPrompt').value, gaya: $('edGaya').value, variasi: Number($('edVar').value) };
   for (const el of $('edForm').querySelectorAll('[data-e]')) body[el.dataset.e] = el.value;
   $('edSave').disabled = true; $('edMsg').textContent = 'Menyimpan…'; $('edMsg').classList.remove('bad');
   try {
@@ -1092,8 +1096,9 @@ const dayName = d => { const x = new Date(d + 'T00:00:00Z'); return `${DAYS[x.ge
 function libItemHtml(it) {
   const cal = libTab === 'cal';
   return `<div class="li${cal && it.tarikh < todayKL() ? ' past' : ''}" data-lib="${it.id}">
-    <div class="lh"><span><b>#${it.id}</b> · ${esc(libFmt[it.format] || 'Tulisan')}${it.platform ? ' · ' + esc(it.platform) : ''}${!cal && it.tarikh ? ' · ' + esc(it.tarikh) : ''}${it.status === 'dipost' ? ' · ✓ dipost' : ''}</span>
+    <div class="lh"><span><b>#${it.id}</b> · ${esc(it.kind || libFmt[it.format] || 'Tulisan')}${it.platform ? ' · ' + esc(it.platform) : ''}${!cal && it.tarikh ? ' · ' + esc(it.tarikh) : ''}${it.status === 'dipost' ? ' · ✓ dipost' : ''}</span>
       <button type="button" class="star" data-lstar aria-pressed="${it.starred ? 'true' : 'false'}" aria-label="Tulisan pilihan">${it.starred ? '★' : '☆'}</button></div>
+    ${filesHtml(it.files)}
     <pre class="out">${esc(it.text)}</pre>
     ${it.visual ? `<p class="vis">🎨 Visual: ${esc(it.visual)}</p>` : ''}
     <div class="la"><button type="button" class="cp" data-lcopy>Salin</button><button type="button" class="cp" data-luse>Guna semula</button>
@@ -1102,7 +1107,7 @@ function libItemHtml(it) {
 }
 function drawLib() {
   const box = $('libList');
-  if (!libItems.length) { box.innerHTML = `<p class="hint">${libTab === 'cal' ? 'Tiada post berjadual. Cuba arahan: "Buat kalendar kandungan 7 hari untuk Facebook dan Instagram".' : libTab === 'star' ? 'Belum ada tulisan pilihan. Tekan ☆ pada tulisan terbaik.' : 'Tiada tulisan lagi.'}</p>`; return; }
+  if (!libItems.length) { box.innerHTML = `<p class="hint">${libTab === 'cal' ? 'Tiada post berjadual. Cuba arahan: "Buat kalendar kandungan 7 hari untuk Facebook dan Instagram".' : libTab === 'star' ? 'Belum ada tulisan pilihan. Tekan ☆ pada tulisan terbaik.' : libTab === 'vis' ? 'Belum ada visual. Poster dan video Editor disimpan bila tugasan siap.' : 'Tiada tulisan lagi.'}</p>`; return; }
   if (libTab !== 'cal') { box.innerHTML = libItems.map(libItemHtml).join(''); return; }
   let h = '', last = '';
   for (const it of libItems) { if (it.tarikh !== last) { last = it.tarikh; h += `<h3 class="dayh">${esc(dayName(it.tarikh))}${it.tarikh === todayKL() ? ' · hari ini' : ''}</h3>`; } h += libItemHtml(it); }
@@ -1112,6 +1117,7 @@ async function loadLib() {
   const p = new URLSearchParams({ q: $('libQ').value.trim(), format: $('libF').value });
   if (libTab === 'star') p.set('starred', '1');
   if (libTab === 'cal') p.set('kalendar', '1');
+  if (libTab === 'vis') p.set('visual', '1');
   try {
     const j = await api('/api/library?' + p);
     libItems = j.items;
@@ -1132,6 +1138,8 @@ for (const b of ['libClose', 'libDone']) $(b).addEventListener('click', () => $(
 for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => openLib(b.dataset.tab));
 $('libQ').addEventListener('input', () => { clearTimeout(libT); libT = setTimeout(loadLib, 300); });
 $('libF').addEventListener('change', loadLib);
+// Butang Simpan/Kongsi pada fail visual dalam pustaka guna pengendali yang sama dengan senarai tugasan.
+$('libList').addEventListener('click', e => { if (e.target.closest('[data-save],[data-share]')) fileClick(e); });
 const libPatch = (id, body) => api('/api/library/' + id, { method: 'PATCH', body: JSON.stringify(body) });
 $('libList').addEventListener('click', async e => {
   const card = e.target.closest('[data-lib]'); if (!card) return;
