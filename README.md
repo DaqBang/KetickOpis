@@ -26,7 +26,8 @@ Aliran satu tugasan:
 2. CEO dipanggil dan membalas pelan dalam bentuk JSON: `{"reply": "...", "steps": [{"agent": "writer", "task": "..."}]}`. Kalau CEO tidak membalas JSON, server guna kata kunci untuk memilih agent.
 3. Setiap langkah dijalankan ikut urutan, dan hasil satu langkah dihantar kepada langkah seterusnya.
 4. CEO semak semua hasil. Kalau ada kesilapan penting, CEO balas `{"summary": "...", "redo": [{"step": 1, "feedback": "..."}]}` dan agent itu buat semula dengan komen CEO. Lepas itu CEO semak kali terakhir dan tulis **Laporan CEO**. Kalau semakan gagal, tugasan tetap siap tanpa laporan.
-5. Setiap perubahan dihantar ke `/api/stream`, dan pejabat menggerakkan watak ikut event tersebut.
+5. **Susulan**: pada tugasan yang siap atau gagal, tulis perubahan dalam kotak **Susulan**, contohnya "tukar warna merah". Ini mencipta tugasan baharu (`parentId`) yang menyambung tugasan itu. CEO dapat arahan dan laporan tugasan terdahulu, setiap agent dapat hasil terakhirnya, dan seluruh rantaian guna satu sesi OpenClaw (`task-<id asal>`), jadi agent ingat kerja sebelumnya.
+6. Setiap perubahan dihantar ke `/api/stream`, dan pejabat menggerakkan watak ikut event tersebut.
 
 ## Keperluan
 
@@ -140,6 +141,7 @@ Cara guna:
 - Hantar arahan kepada bot dari nombor kau, contohnya "Tulis caption Facebook pakej CCTV 4 kamera". Bot balas dengan nombor tugasan.
 - Bila tugasan siap, bot hantar **Laporan CEO**, hasil setiap agent, dan fail seperti poster atau video (paling banyak 6 fail, setiap satu tidak melebihi 60 MB).
 - `status`: siapa sedang bekerja. `menu`: cara guna.
+- Susulan: **balas (reply) laporan bot** dengan perubahan yang kau mahu, atau mula mesej dengan nombor tugasan, contohnya `#12 tukar warna merah`.
 - Bila tugasan perlukan kelulusan (termasuk tugasan dari PWA), bot hantar apa yang agent akan buat dan hasil langkah sebelumnya. Balas `lulus 12`, `lulus 12 post pukul 8 malam` atau `tolak 12 harga belum muktamad`. Kalau hanya satu tugasan menunggu, `lulus` atau `tolak` tanpa nombor pun boleh.
 - Mesej dari nombor lain, mesej kumpulan dan status diabaikan tanpa balasan.
 

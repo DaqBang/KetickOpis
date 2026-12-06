@@ -39,7 +39,7 @@ export function saveWaSettings(store, input = {}) {
 }
 
 const clip = (t, n) => (t.length > n ? t.slice(0, n) + '\n[...]' : t);
-const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu';
+const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
 const NAMES = { writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster', ceo: 'CEO' };
 const DECIDE_RE = /^(lulus|tolak)\b\s*#?(\d+)?\s*([\s\S]*)$/i;
 
@@ -47,6 +47,13 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
   let sock = null, lib = null, stopping = false, retry = 0, retryT = null, pairNumber = null;
   const st = { status: 'off', code: null, me: null, error: null };
   const replyTo = new Map(); // taskId -> jid pemilik yang beri arahan
+  const msgTask = new Map(); // id mesej bot -> taskId, supaya balasan (quote) jadi susulan tugasan itu
+  function remember(sent, taskId) {
+    const mid = sent?.key?.id;
+    if (!mid) return;
+    msgTask.set(mid, taskId);
+    if (msgTask.size > 500) msgTask.delete(msgTask.keys().next().value);
+  }
 
   function set(patch) {
     Object.assign(st, patch);
@@ -114,14 +121,19 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     if (!jid || jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) return;
     const owner = loadWaSettings(store).owner;
     if (!owner || !senderPhones(m.key).includes(owner)) return; // bukan pemilik: abaikan senyap
-    const text = messageText(m.message);
+    let text = messageText(m.message);
     if (!text) return send(jid, { text: 'Hantar arahan dalam bentuk teks ya, boss.' });
+    // Balas (quote) mesej bot, atau mula dengan "#12", untuk sambung tugasan itu.
+    const ci = m.message?.extendedTextMessage?.contextInfo || m.message?.imageMessage?.contextInfo;
+    let linked = ci?.stanzaId ? msgTask.get(ci.stanzaId) ?? null : null;
+    const hash = text.match(/^#(\d+)\s+([\s\S]+)$/);
+    if (hash) { linked = Number(hash[1]); text = hash[2].trim(); }
     const low = text.toLowerCase();
     if (low === 'help' || low === 'bantuan' || low === 'menu') return send(jid, { text: HELP });
     const d = text.match(DECIDE_RE);
     if (d) {
       const approve = !/^tolak$/i.test(d[1]);
-      let id = d[2] ? Number(d[2]) : null;
+      let id = d[2] ? Number(d[2]) : linked;
       if (!id) {
         const w = office.awaiting();
         if (w.length !== 1) return send(jid, { text: w.length ? `Ada ${w.length} tugasan menunggu: ${w.map(t => '#' + t.id).join(', ')}. Sebut nombornya, contoh *lulus ${w[0].id}*.` : 'Tiada tugasan yang menunggu kelulusan.' });
@@ -138,9 +150,11 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
       return send(jid, { text: busy.length ? busy.map(a => `• ${a.name}: ${a.detail || 'bekerja'}`).join('\n') + `\n\nDalam barisan: ${office.queued()}` : 'Semua agent lapang. Tiada tugasan berjalan.' });
     }
     try {
-      const t = office.submit(text);
+      const t = office.submit(text, { parentId: linked });
       replyTo.set(t.id, jid);
-      await send(jid, { text: `Arahan diterima, tugasan #${t.id}. CEO sedang merancang. Saya hantar laporan bila siap.` });
+      remember(await send(jid, { text: linked
+        ? `Susulan untuk #${linked} diterima, tugasan #${t.id}. CEO sambung dari hasil terdahulu.`
+        : `Arahan diterima, tugasan #${t.id}. CEO sedang merancang. Saya hantar laporan bila siap.` }), t.id);
     } catch (e) {
       await send(jid, { text: 'Tak dapat terima arahan: ' + e.message });
     }
@@ -167,7 +181,8 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     if (t.summary) msg += `\n\n*Laporan CEO*\n${t.summary}`;
     else if (t.reply) msg += `\n\n*CEO:* ${t.reply}`;
     for (const s of latest.values()) msg += `\n\n*${s.agent[0].toUpperCase() + s.agent.slice(1)}*\n${clip(s.output || '', 2500)}`;
-    await send(jid, { text: clip(msg, 12000) });
+    msg += `\n\n_Balas mesej ini untuk minta perubahan pada tugasan #${t.id}._`;
+    remember(await send(jid, { text: clip(msg, 12000) }), t.id);
     const files = [], seen = new Set();
     for (const s of latest.values()) for (const f of extractFiles(s.output, fileOpts)) {
       const r = resolveAllowed(f.path, fileOpts);
@@ -179,7 +194,7 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
         : f.kind === 'video' ? { video: src, caption: f.name, mimetype: f.type }
         : f.kind === 'audio' ? { audio: src, mimetype: f.type }
         : { document: src, mimetype: f.type.split(';')[0], fileName: f.name };
-      try { await send(jid, content); } catch (e) { log.error('[whatsapp] gagal hantar fail', f.name, e.message); }
+      try { remember(await send(jid, content), t.id); } catch (e) { log.error('[whatsapp] gagal hantar fail', f.name, e.message); }
     }
   }
 
@@ -192,7 +207,7 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     let msg = `⏸️ Tugasan #${e.taskId} perlukan kelulusan kau.\n${clip(t?.instruction || '', 150)}\n\n*${NAMES[e.agent] || e.agent} akan:* ${clip(e.task || '', 600)}`;
     if (e.preview) msg += `\n\n*Hasil ${NAMES[e.preview.agent] || e.preview.agent}:*\n${clip(e.preview.output, 2500)}`;
     msg += `\n\nBalas *lulus ${e.taskId}* atau *tolak ${e.taskId} sebab*.\nBoleh tambah catatan, contoh: *lulus ${e.taskId} post pukul 8 malam*`;
-    await send(jid, { text: msg });
+    remember(await send(jid, { text: msg }), e.taskId);
   }
 
   office.bus.on('event', e => {

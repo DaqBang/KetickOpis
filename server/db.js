@@ -44,6 +44,9 @@ export function openDb(file) {
   const cols = db.prepare('PRAGMA table_info(tasks)').all().map(c => c.name);
   if (!cols.includes('summary')) db.exec('ALTER TABLE tasks ADD COLUMN summary TEXT');
   if (!cols.includes('plan')) db.exec('ALTER TABLE tasks ADD COLUMN plan TEXT');
+  // Susulan: tugasan baharu yang menyambung tugasan lain. root_id = tugasan asal dalam rantaian.
+  if (!cols.includes('parent_id')) db.exec('ALTER TABLE tasks ADD COLUMN parent_id INTEGER');
+  if (!cols.includes('root_id')) db.exec('ALTER TABLE tasks ADD COLUMN root_id INTEGER');
   // Tugasan yang tergantung masa server mati: tandakan gagal supaya tidak kekal "running".
   db.exec(`UPDATE tasks SET status='error', error='Server dimulakan semula semasa tugasan berjalan' WHERE status IN ('queued','planning','running','reviewing');
            UPDATE steps SET status='error', error='Server dimulakan semula' WHERE status IN ('queued','running');`);
@@ -52,7 +55,8 @@ export function openDb(file) {
 
 export function makeStore(db) {
   const q = {
-    insTask: db.prepare('INSERT INTO tasks (instruction) VALUES (?)'),
+    insTask: db.prepare('INSERT INTO tasks (instruction, parent_id, root_id) VALUES (?, ?, ?)'),
+    chain: db.prepare('SELECT * FROM tasks WHERE (id=? OR root_id=?) AND id<? ORDER BY id'),
     setTask: db.prepare("UPDATE tasks SET status=?, reply=COALESCE(?, reply), summary=COALESCE(?, summary), error=?, updated_at=datetime('now') WHERE id=?"),
     getTask: db.prepare('SELECT * FROM tasks WHERE id=?'),
     savePlan: db.prepare("UPDATE tasks SET plan=?, updated_at=datetime('now') WHERE id=?"),
@@ -69,7 +73,9 @@ export function makeStore(db) {
     setSetting: db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=datetime('now')"),
   };
   return {
-    createTask: text => Number(q.insTask.run(text).lastInsertRowid),
+    createTask: (text, { parentId = null, rootId = null } = {}) => Number(q.insTask.run(text, parentId, rootId).lastInsertRowid),
+    // Tugasan terdahulu dalam rantaian susulan yang sama, sebelum tugasan `beforeId`.
+    chain: (rootId, beforeId) => q.chain.all(rootId, rootId, beforeId).map(t => ({ ...t, steps: q.stepsOf.all(t.id) })),
     setTask: (id, status, { reply = null, summary = null, error = null } = {}) => q.setTask.run(status, reply, summary, error, id),
     task: id => {
       const t = q.getTask.get(id);
