@@ -2,6 +2,7 @@ import { DEFAULTS, companyText } from './settings.js';
 import { writerBlock, checkWriting, variantBlock } from './writer.js';
 import { formatBlock, formatList, structure, keyName } from './formats.js';
 import { editorBlock, editorVariants, editorVariantBlock } from './editor.js';
+import { marketerBlock, packageBlock } from './marketer.js';
 import { visualBlock, visualList, VISUALS } from './visuals.js';
 const VISUALS_IMG = step => VISUALS[step.format]?.kind !== 'video';
 import { toolsBlock, wantsTools } from './editortools.js';
@@ -14,7 +15,7 @@ export const AGENTS = [
   { id: 'ceo', name: 'CEO', role: 'Terima arahan pemilik dan agihkan kepada pasukan', model: 'claude-opus-5-5' },
   { id: 'writer', name: 'Writer', role: 'Copywriting: caption, iklan, skrip', model: 'claude-sonnet-5-5' },
   { id: 'editor', name: 'Editor', role: 'Edit poster dan video (ffmpeg; Remotion dan HyperFrames bila PC siap)', model: 'claude-sonnet-5-5' },
-  { id: 'marketer', name: 'Marketer', role: 'Jadual dan auto-post ke media sosial', model: 'claude-sonnet-5-5' },
+  { id: 'marketer', name: 'Marketer', role: 'Pakej post siap guna untuk setiap platform media sosial: caption, hashtag, visual dan masa post (belum auto-post)', model: 'claude-sonnet-5-5' },
   { id: 'blaster', name: 'Blaster', role: 'Balas mesej pelanggan melalui bot OpenClaw', model: 'claude-sonnet-5-5' },
 ];
 
@@ -59,6 +60,7 @@ Hasil setiap langkah akan dihantar kepada langkah seterusnya.
 Untuk setiap langkah writer, pilih "format" (jenis tulisan) dari senarai ini: ${formatList()}.
 Kalau perlu beberapa jenis tulisan, buat satu langkah writer untuk setiap jenis.
 Untuk setiap langkah editor, pilih "format" (jenis visual dan saiznya) dari senarai ini: ${visualList()}. Tinggalkan kosong kalau arahan tidak jelas.
+Kalau pemilik mahu post untuk media sosial, letak langkah marketer PALING AKHIR (selepas writer dan editor): marketer sediakan pakej post untuk setiap platform.
 Kalau pemilik mahu visual untuk tulisan, letak langkah writer dahulu, kemudian langkah editor: teks Writer dihantar kepada Editor secara automatik. Untuk kalendar kandungan dengan visual, guna writer jenis kalendar dan satu langkah editor sahaja (satu visual bagi setiap post).
 Balas HANYA dengan JSON, tanpa teks lain, ikut bentuk ini:
 {"reply":"jawapan ringkas kepada pemilik dalam Bahasa Malaysia","steps":[{"agent":"writer","format":"caption_fb","task":"arahan jelas untuk agent itu"}]}
@@ -67,7 +69,8 @@ Kalau arahan tidak perlukan pasukan, beri "steps": [].`;
 
 export function workerPrompt(step, instruction, previous, settings, prior) {
   const style = step.agent === 'writer' ? writerBlock(settings?.writer || DEFAULTS.writer)
-    : step.agent === 'editor' ? editorBlock(settings?.editor || DEFAULTS.editor) : '';
+    : step.agent === 'editor' ? editorBlock(settings?.editor || DEFAULTS.editor)
+    : step.agent === 'marketer' ? marketerBlock(settings?.marketer || DEFAULTS.marketer) : '';
   let p = `${style}${companyBlock(settings)}Arahan asal pemilik: "${instruction}"\n\nTugasan kau: ${step.task}`;
   if (step.agent === 'writer') {
     p += formatBlock(step.format, { today: step.today });
@@ -81,6 +84,7 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
     if (editorVariants(step, e)) p += editorVariantBlock(e.variasi);
     if (VISUALS_IMG(step)) p += '\n\nDi hujung balasan, tulis satu baris "SEMAKAN:" yang jujur: saiz sepadan atau tidak, teks cukup besar, logo dan teks tetap ada atau tiada, nombor hubungi sama tepat dengan arahan. Kalau ada yang tidak dapat dibuat, tulis apa dan kenapa. Jangan tulis ok kalau tidak pasti.';
   }
+  if (step.agent === 'marketer') p += packageBlock();
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
   if (step.agent === 'editor') p += visualBrief(previous);

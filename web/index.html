@@ -436,6 +436,44 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
   </form>
 </dialog>
 
+<dialog class="setd" id="mkDlg" aria-labelledby="mkTitle">
+  <form id="mkForm" method="dialog">
+    <div class="seth"><h2 id="mkTitle">Tetapan Marketer</h2><button class="x" type="button" id="mkClose" aria-label="Tutup">×</button></div>
+    <div class="setb2">
+      <fieldset>
+        <legend>Platform dan jadual</legend>
+        <p class="hint">Marketer sediakan pakej post siap guna (caption, hashtag, visual, masa) untuk setiap platform aktif. Belum auto-post: kau salin dan post sendiri.</p>
+        <div class="fld" role="group" aria-labelledby="mkPlatL"><b id="mkPlatL">Platform aktif</b><div id="mkPlat"></div></div>
+        <div class="fld"><label for="mkSem">Post seminggu</label><input id="mkSem" type="number" min="0" max="21" inputmode="numeric"><span class="hint">Sasaran untuk pelan mingguan. 0 = tiada sasaran.</span></div>
+        <div class="fld"><label for="mk-waktu">Waktu post</label><input id="mk-waktu" data-m="waktu" maxlength="300" placeholder="Cth: Isnin-Jumaat 8.30 malam, Sabtu 11 pagi"></div>
+        <div class="fld"><label for="mk-tema">Tema mingguan</label><textarea id="mk-tema" data-m="tema" maxlength="800" rows="3" placeholder="Cth: Isnin tip keselamatan, Rabu projek siap pasang, Jumaat promo, Ahad testimoni"></textarea></div>
+      </fieldset>
+      <fieldset>
+        <legend>Bank hashtag dan CTA</legend>
+        <p class="hint">Marketer pilih dari bank ini dahulu, supaya hashtag dan CTA konsisten.</p>
+        <div class="fld"><label for="mk-hashtag">Bank hashtag</label><textarea id="mk-hashtag" data-m="hashtag" maxlength="800" rows="3" placeholder="Cth: #cctv #tiandy #cctvkl #cctvselangor #keselamatanrumah"></textarea></div>
+        <div class="fld"><label for="mk-cta">Bank CTA</label><textarea id="mk-cta" data-m="cta" maxlength="600" rows="3" placeholder="Cth: WhatsApp 01x-xxx xxxx untuk sebut harga percuma | Klik butang mesej sekarang"></textarea></div>
+        <div class="fld"><label for="mk-elak">Elakkan</label><textarea id="mk-elak" data-m="elak" maxlength="500" rows="2" placeholder="Cth: hashtag tidak berkaitan, sebut nama pesaing"></textarea></div>
+      </fieldset>
+      <fieldset>
+        <legend>Peraturan platform</legend>
+        <p class="hint" id="mkRules"></p>
+      </fieldset>
+      <fieldset>
+        <legend>Prompt Marketer</legend>
+        <p class="hint">Cara Marketer berfikir dan bekerja. Tetapan di atas dan format pakej ditambah sendiri oleh sistem.</p>
+        <div class="fld"><label for="mkPrompt">Prompt</label><textarea id="mkPrompt" class="big" spellcheck="false"></textarea><span class="cnt" id="mkCnt"></span></div>
+        <div><button class="btn2" type="button" id="mkReset">Guna prompt asal</button></div>
+      </fieldset>
+    </div>
+    <div class="setf">
+      <span class="smsg" id="mkMsg" role="status"></span>
+      <button class="btn2" type="button" id="mkCancel">Batal</button>
+      <button class="go" type="submit" id="mkSave">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
 <style>
 .libbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.libbar input,.libbar select{flex:1 1 160px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink);font-size:16px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button{min-height:40px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:0 14px;font-weight:700}.tabs button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -730,7 +768,8 @@ const PLBL = { CAPTION: 'Caption', HASHTAG: 'Hashtag', SKRIP: 'Skrip', MESEJ: 'M
   'TEKS UTAMA PENDEK': 'Teks utama (pendek)', 'TEKS UTAMA PANJANG': 'Teks utama (panjang)', PENERANGAN: 'Penerangan', BUTANG: 'Butang' };
 function partsHtml(t, s) {
   const k = `${t.id}:${s.seq}`;
-  return `<div class="parts">${s.parts.sections.map((x, i) => `<div class="part"><div class="ph"><b>${esc(PLBL[x.label] || x.label)}</b><button type="button" class="cp" data-copy="${k}:${i}">Salin</button></div><pre class="out">${esc(x.text)}</pre></div>`).join('')}</div>
+  return `<div class="parts">${s.parts.sections.map((x, i) => `<div class="part"><div class="ph"><b>${esc(PLBL[x.label] || x.label)}</b><button type="button" class="cp" data-copy="${k}:${i}">Salin</button></div>${x.visual ? `<p class="hint">🖼 Visual: ${esc(x.visual)}</p>` : ''}<pre class="out">${esc(x.text)}</pre></div>`).join('')}</div>
+    ${s.parts.nota ? `<p class="hint">📝 ${esc(s.parts.nota)}</p>` : ''}
     ${s.parts.ready ? `<button type="button" class="cp rdy" data-copy="${k}:ready">📋 Salin siap post</button>` : ''}<button type="button" class="cp" data-copy="${k}">Salin teks penuh</button>`;
 }
 // Kemas kini ikut tugasan: hanya tugasan yang berubah dilukis semula, supaya video yang sedang dimainkan tidak terhenti.
@@ -1088,6 +1127,57 @@ $('edForm').addEventListener('submit', async e => {
   $('edSave').disabled = false;
 });
 
+// ---------- Tetapan Marketer ----------
+let mkDef = null, mkMax = 6000, mkDirty = false;
+function mkCount() { const n = $('mkPrompt').value.length; $('mkCnt').textContent = n + ' / ' + mkMax; $('mkCnt').classList.toggle('over', n > mkMax); }
+async function openMarketer() {
+  const m = $('mkMsg');
+  $('mkTitle').textContent = 'Tetapan ' + NAME.marketer;
+  m.textContent = 'Memuatkan…'; m.classList.remove('bad');
+  $('mkDlg').showModal();
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
+  try {
+    const j = await api('/api/marketer', { signal: ctl.signal });
+    mkDef = j.defaults; mkMax = j.promptMax || mkMax;
+    const k = j.marketer;
+    $('mkPlat').innerHTML = Object.entries(j.platforms).map(([id, p]) => `<label class="chk"><input type="checkbox" data-plat="${id}" ${k.platforms.includes(id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('');
+    $('mkRules').innerHTML = Object.values(j.platforms).map(p => `<b>${esc(p.name)}</b>: ${esc(p.rule)}`).join('<br>');
+    for (const el of $('mkForm').querySelectorAll('[data-m]')) el.value = k[el.dataset.m] || '';
+    $('mkSem').value = k.seminggu; $('mkSem').max = j.maxSeminggu || 21;
+    $('mkPrompt').value = k.prompt;
+    mkCount(); mkDirty = false; m.textContent = '';
+  } catch (err) {
+    m.classList.add('bad');
+    m.textContent = err.name === 'AbortError' ? 'Server tidak menjawab. Semak: bash office.sh status'
+      : /Tiada laluan/.test(err.message) ? 'Server masih kod lama. Jalankan: bash office.sh restart'
+      : 'Tak dapat baca tetapan: ' + err.message;
+  } finally { clearTimeout(to); }
+}
+function closeMarketer() { if (mkDirty && !confirm('Perubahan belum disimpan. Tutup juga?')) return; $('mkDlg').close(); }
+$('mkClose').addEventListener('click', closeMarketer);
+$('mkCancel').addEventListener('click', closeMarketer);
+$('mkDlg').addEventListener('cancel', e => { if (mkDirty) { e.preventDefault(); closeMarketer(); } });
+$('mkForm').addEventListener('input', () => { mkDirty = true; mkCount(); });
+$('mkForm').addEventListener('change', () => { mkDirty = true; });
+$('mkReset').addEventListener('click', () => {
+  if (!mkDef) return;
+  if ($('mkPrompt').value !== mkDef.prompt && !confirm('Ganti prompt Marketer dengan prompt asal?')) return;
+  $('mkPrompt').value = mkDef.prompt; mkDirty = true; mkCount();
+  $('mkMsg').textContent = 'Prompt asal diisi. Tekan Simpan untuk guna.'; $('mkMsg').classList.remove('bad');
+});
+$('mkForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = { prompt: $('mkPrompt').value, seminggu: Number($('mkSem').value || 0),
+    platforms: [...$('mkPlat').querySelectorAll('[data-plat]:checked')].map(x => x.dataset.plat) };
+  for (const el of $('mkForm').querySelectorAll('[data-m]')) body[el.dataset.m] = el.value;
+  $('mkSave').disabled = true; $('mkMsg').textContent = 'Menyimpan…'; $('mkMsg').classList.remove('bad');
+  try {
+    await api('/api/marketer', { method: 'PUT', body: JSON.stringify(body) });
+    mkDirty = false; $('mkMsg').textContent = 'Disimpan. Terpakai mulai tugasan seterusnya.';
+  } catch (err) { $('mkMsg').textContent = 'Gagal simpan: ' + err.message; $('mkMsg').classList.add('bad'); }
+  $('mkSave').disabled = false;
+});
+
 // ---------- Pustaka dan kalendar ----------
 let libTab = 'all', libItems = [], libFmt = {}, libT;
 const DAYS = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
@@ -1219,14 +1309,14 @@ async function loadAgent() {
 }
 function setAgTitle(id) {
   const a = LOOK[id];
-  $('agTitle').innerHTML = `<span style="color:${a.c}">${esc(NAME[id])}</span><small>${esc({ ceo: 'Terima arahan, rancang, agih dan semak kerja pasukan', writer: 'Copywriting: caption, iklan, skrip', editor: 'Poster dan video', marketer: 'Jadual dan post ke media sosial', blaster: 'Balas mesej pelanggan' }[id])}${NAME[id] !== DEF_NAME[id] ? ' · id: ' + id : ''}</small>`;
+  $('agTitle').innerHTML = `<span style="color:${a.c}">${esc(NAME[id])}</span><small>${esc({ ceo: 'Terima arahan, rancang, agih dan semak kerja pasukan', writer: 'Copywriting: caption, iklan, skrip', editor: 'Poster dan video', marketer: 'Pakej post siap guna untuk setiap platform', blaster: 'Balas mesej pelanggan' }[id])}${NAME[id] !== DEF_NAME[id] ? ' · id: ' + id : ''}</small>`;
 }
 function openAgent(id) {
   agOpen = id;
   setAgTitle(id);
   $('agName').value = NAME[id]; $('agName').placeholder = DEF_NAME[id];
-  $('agSet').classList.toggle('hide', id !== 'ceo' && id !== 'writer' && id !== 'editor');
-  $('agSet').textContent = id === 'writer' ? '⚙ Tetapan Writer' : id === 'editor' ? '⚙ Tetapan ' + NAME.editor : '⚙ Tetapan CEO';
+  $('agSet').classList.toggle('hide', id !== 'ceo' && id !== 'writer' && id !== 'editor' && id !== 'marketer');
+  $('agSet').textContent = id === 'writer' ? '⚙ Tetapan Writer' : id === 'editor' ? '⚙ Tetapan ' + NAME.editor : id === 'marketer' ? '⚙ Tetapan ' + NAME.marketer : '⚙ Tetapan CEO';
   $('agBody').innerHTML = '<p class="hint">Memuatkan…</p>';
   $('agDlg').showModal();
   loadAgent();
@@ -1245,7 +1335,7 @@ async function saveAgName() {
 $('agNameSave').addEventListener('click', saveAgName);
 $('agName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveAgName(); } });
 for (const b of ['agClose', 'agDone']) $(b).addEventListener('click', () => $('agDlg').close());
-$('agSet').addEventListener('click', () => { const id = agOpen; $('agDlg').close(); id === 'writer' ? openWriter() : id === 'editor' ? openEditor() : openSettings(); });
+$('agSet').addEventListener('click', () => { const id = agOpen; $('agDlg').close(); id === 'writer' ? openWriter() : id === 'editor' ? openEditor() : id === 'marketer' ? openMarketer() : openSettings(); });
 $('agBody').addEventListener('click', e => {
   const g = e.target.closest('[data-goto]'); if (!g) return;
   $('agDlg').close();

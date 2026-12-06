@@ -16,6 +16,7 @@ import { loadNames, saveName, DEFAULT_NAMES, NAME_MAX } from './names.js';
 import { loadWriter, saveWriter, WRITER_DEFAULTS, WRITER_FIELDS, WRITER_PROMPT_MAX, LANGS, EMOJIS } from './writer.js';
 import { loadEditor, saveEditor, EDITOR_DEFAULTS, EDITOR_FIELDS, EDITOR_PROMPT_MAX, GAYA } from './editor.js';
 import { VISUALS } from './visuals.js';
+import { loadMarketer, saveMarketer, parsePackages, MARKETER_DEFAULTS, MARKETER_FIELDS, MARKETER_PROMPT_MAX, MAX_SEMINGGU, PLATFORMS } from './marketer.js';
 import { installTools } from './editortools.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -111,6 +112,15 @@ const server = createServer(async (req, res) => {
       if (req.method === 'PUT' && url.pathname === '/api/editor') {
         return json(res, 200, { editor: saveEditor(store, await body(req, 40000)) });
       }
+      if (req.method === 'GET' && url.pathname === '/api/marketer') {
+        return json(res, 200, {
+          marketer: loadMarketer(store), defaults: MARKETER_DEFAULTS, fields: MARKETER_FIELDS, promptMax: MARKETER_PROMPT_MAX, maxSeminggu: MAX_SEMINGGU,
+          platforms: Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, { name: v.name, rule: v.rule }])),
+        });
+      }
+      if (req.method === 'PUT' && url.pathname === '/api/marketer') {
+        return json(res, 200, { marketer: saveMarketer(store, await body(req, 40000)) });
+      }
       // Pustaka tulisan dan kalendar kandungan.
       if (req.method === 'GET' && url.pathname === '/api/library') {
         const p = url.searchParams;
@@ -180,6 +190,8 @@ function withFiles(t) {
     files: s.output ? extractFiles(s.output) : [],
     // Hasil Writer dipecah ikut bahagian (formats.js) supaya PWA boleh beri butang salin setiap bahagian.
     ...(s.agent === 'writer' && s.output ? { parts: structure(s.output, s.format) } : {}),
+    // Hasil Marketer dipecah ikut pakej platform (marketer.js), guna UI salin yang sama.
+    ...(s.agent === 'marketer' && s.output ? { parts: parsePackages(s.output) } : {}),
     // Versi Writer: setiap versi dipecah ikut bahagian juga.
     variants: s.variants ? JSON.parse(s.variants).map(v => ({ text: v, parts: structure(v, s.format), files: extractFiles(v) })) : null,
   })) };

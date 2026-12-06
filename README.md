@@ -7,7 +7,7 @@ Ai Office: lima agent AI dalam satu pejabat. Pemilik beri arahan kepada CEO, CEO
 | `ceo` | Opus 5.5 | Terima arahan, pecahkan kepada langkah, agihkan |
 | `writer` | Sonnet 5.5 | Copywriting: caption, iklan, skrip |
 | `editor` | Sonnet 5.5 | Poster dan video (ffmpeg; Remotion dan HyperFrames bila PC siap) |
-| `marketer` | Sonnet 5.5 | Jadual dan auto-post |
+| `marketer` | Sonnet 5.5 | Pakej post siap guna setiap platform (auto-post kemudian) |
 | `blaster` | Sonnet 5.5 | Balas mesej pelanggan melalui bot OpenClaw |
 
 Kod ini tidak memanggil API rasmi dan tidak menyimpan API key. Semua kerja agent dihantar melalui CLI OpenClaw (`openclaw agent`), dan OpenClaw yang mengurus log masuk.
@@ -163,6 +163,22 @@ Tekan watak **Editor** di pejabat (nama paparan boleh ditukar, contoh Hanan), ke
 - **Prompt Editor**: boleh diedit. Butang **Guna prompt asal** isi semula prompt default.
 
 API: `GET /api/editor` dan `PUT /api/editor`. Disimpan dalam SQLite dengan kunci `editor`.
+
+## Tetapan Marketer
+
+Tekan agent Marketer (Haq) di pejabat, kemudian **⚙ Tetapan**. Hanya Marketer terima tetapan ini.
+
+- **Platform aktif**: Facebook, Instagram, TikTok, WhatsApp Status. Setiap platform ada peraturan sendiri (panjang caption, emoji, bilangan hashtag, CTA). TikTok dapat baris HOOK untuk 3 saat pertama video.
+- **Post seminggu**: sasaran untuk pelan mingguan (0 hingga 21).
+- **Waktu post** dan **Tema mingguan**: Marketer pilih masa dan sudut post ikut ini.
+- **Bank hashtag** dan **Bank CTA**: Marketer pilih dari bank dahulu supaya konsisten.
+- **Elakkan** dan **Prompt Marketer**: sama seperti agent lain.
+
+### Pakej post siap guna
+
+Marketer belum post sendiri. Hasilnya ialah satu pakej bagi setiap platform: masa cadangan, laluan visual dari Editor, caption dan hashtag. Pada kad tugasan, setiap pakej ada butang **Salin** (caption dan hashtag sekali), sedia ditampal ke platform. CEO letak Marketer di hujung aliran (Writer, Editor, kemudian Marketer), jadi pakej guna teks Writer dan fail visual Editor.
+
+Contoh arahan: "Buat post promosi pakej 4 kamera untuk Facebook dan WhatsApp Status, dengan poster".
 
 ## Jenis visual Editor
 
