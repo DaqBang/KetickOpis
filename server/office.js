@@ -6,6 +6,7 @@ import { splitVariants } from './writer.js';
 import { refsBlock, today } from './library.js';
 import { classify } from './recovery.js';
 import { detectFormat, validFormat, stepKey } from './formats.js';
+import { detectVisual, validVisual } from './visuals.js';
 
 // Pejabat: satu barisan tugasan. CEO rancang, kemudian agent bekerja ikut urutan.
 // `retryDelays`: jarak antara cubaan (ms). Ralat had penggunaan tunggu 4 kali lebih lama.
@@ -283,9 +284,15 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
   }
 
   // Langkah writer sentiasa ada jenis tulisan: pilihan CEO, atau teka dari tugasan dan arahan.
+  // Langkah editor ada jenis visual kalau CEO pilih atau ada petunjuk; kalau tidak, tiada saiz dipaksa.
   const withFormat = instruction => s => {
-    if (s.agent !== 'writer') { const { format, ...rest } = s; return rest; }
-    return { ...s, format: validFormat(s.format) || detectFormat(s.task, instruction) };
+    const { format, ...rest } = s;
+    if (s.agent === 'writer') return { ...rest, format: validFormat(format) || detectFormat(s.task, instruction) };
+    if (s.agent === 'editor') {
+      const v = validVisual(format) || detectVisual(s.task, instruction);
+      return v ? { ...rest, format: v } : rest;
+    }
+    return rest;
   };
 
   async function planWith(id, instruction, settings, sk = `task-${id}`, ctx = null) {

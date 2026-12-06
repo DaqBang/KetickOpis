@@ -53,7 +53,8 @@ test('CEO pilih jenis: setiap langkah Writer dapat format sendiri dan disimpan',
   assert.match(w[0].msg, /Jenis tulisan: Caption Instagram/);
   assert.match(w[1].msg, /Jenis tulisan: Broadcast WhatsApp/);
   assert.doesNotMatch(calls.find(c => c.agent === 'editor').msg, /Jenis tulisan/);
-  assert.deepEqual(task.steps.map(s => [s.agent, s.format]), [['writer', 'caption_ig'], ['writer', 'broadcast_wa'], ['editor', null]]);
+  assert.deepEqual(task.steps.map(s => [s.agent, s.format]), [['writer', 'caption_ig'], ['writer', 'broadcast_wa'], ['editor', 'poster']]);
+  // Jenis tulisan ('iklan') bukan jenis visual: diganti tekaan dari tugasan editor ('Poster').
 });
 
 test('CEO tiada format atau format salah: server teka dari tugasan', async () => {

@@ -1,6 +1,8 @@
 import { DEFAULTS, companyText } from './settings.js';
 import { writerBlock, checkWriting, variantBlock } from './writer.js';
 import { formatBlock, formatList, structure, keyName } from './formats.js';
+import { editorBlock } from './editor.js';
+import { visualBlock, visualList } from './visuals.js';
 
 // Senarai agent Ai Office. `id` mesti sama dengan id agent dalam OpenClaw
 // (`openclaw agents list`).
@@ -52,13 +54,15 @@ Pecahkan arahan kepada langkah ikut urutan. Setiap langkah untuk SATU agent dari
 Hasil setiap langkah akan dihantar kepada langkah seterusnya.
 Untuk setiap langkah writer, pilih "format" (jenis tulisan) dari senarai ini: ${formatList()}.
 Kalau perlu beberapa jenis tulisan, buat satu langkah writer untuk setiap jenis.
+Untuk setiap langkah editor, pilih "format" (jenis visual dan saiznya) dari senarai ini: ${visualList()}. Tinggalkan kosong kalau arahan tidak jelas.
 Balas HANYA dengan JSON, tanpa teks lain, ikut bentuk ini:
 {"reply":"jawapan ringkas kepada pemilik dalam Bahasa Malaysia","steps":[{"agent":"writer","format":"caption_fb","task":"arahan jelas untuk agent itu"}]}
 Kalau arahan tidak perlukan pasukan, beri "steps": [].`;
 }
 
 export function workerPrompt(step, instruction, previous, settings, prior) {
-  const style = step.agent === 'writer' ? writerBlock(settings?.writer || DEFAULTS.writer) : '';
+  const style = step.agent === 'writer' ? writerBlock(settings?.writer || DEFAULTS.writer)
+    : step.agent === 'editor' ? editorBlock(settings?.editor || DEFAULTS.editor) : '';
   let p = `${style}${companyBlock(settings)}Arahan asal pemilik: "${instruction}"\n\nTugasan kau: ${step.task}`;
   if (step.agent === 'writer') {
     p += formatBlock(step.format, { today: step.today });
@@ -66,6 +70,7 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
     const n = settings?.writer?.variasi || 1;
     if (n > 1 && !step.single && step.format !== 'kalendar') p += variantBlock(n);
   }
+  if (step.agent === 'editor') p += visualBlock(step.format);
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
   // Teks siap post dari Writer: Marketer dan Blaster guna terus, tanpa tulis semula.

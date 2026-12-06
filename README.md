@@ -153,6 +153,30 @@ Tekan watak **Writer** di pejabat, kemudian **⚙ Tetapan Writer**. Hanya Writer
 
 API: `GET /api/writer` dan `PUT /api/writer`. Disimpan dalam SQLite dengan kunci `writer`, berasingan dari Tetapan CEO.
 
+## Tetapan Editor
+
+Tekan watak **Editor** di pejabat (nama paparan boleh ditukar, contoh Hanan), kemudian **⚙ Tetapan**. Hanya Editor menerima tetapan ini; agent lain tidak.
+
+- **Gaya visual**: moden, korporat, meriah, minimal atau mewah.
+- **Warna jenama**, **logo** (laluan fail dalam workspace Editor), **fon**, **teks tetap** (contoh nombor WhatsApp, diletak di bawah poster dan gambar, dan di skrin akhir video) dan **elakkan** (perkara yang tidak mahu dalam visual).
+- **Prompt Editor**: boleh diedit. Butang **Guna prompt asal** isi semula prompt default.
+
+API: `GET /api/editor` dan `PUT /api/editor`. Disimpan dalam SQLite dengan kunci `editor`.
+
+## Jenis visual Editor
+
+CEO pilih satu jenis visual untuk setiap langkah Editor (medan `format`). Kalau CEO tidak pilih atau pilih jenis yang tidak sah, server teka dari kata kunci dalam tugasan dan arahan ("poster Instagram" ialah post Instagram; nama platform mengatasi perkataan poster). Kalau tiada petunjuk, tiada saiz dipaksa. Editor dapat saiz tepat dan peraturan susun atur jenis itu (zon selamat, tahap teks, format fail):
+
+| Jenis | Saiz |
+|---|---|
+| `poster` | 1240 x 1754 (A4 potret) |
+| `ig_post` / `ig_potret` | 1080 x 1080 / 1080 x 1350 |
+| `fb_post` / `banner_fb` | 1200 x 630 / 1640 x 624 |
+| `wa_status` | 1080 x 1920 |
+| `thumbnail` | 1280 x 720 |
+| `video_reel` / `slideshow` | 1080 x 1920 (MP4) |
+| `video_landskap` | 1920 x 1080 (MP4) |
+
 ## Jenis tulisan Writer
 
 Setiap langkah Writer ada satu jenis tulisan. Jenis itu menentukan struktur dan had panjang hasil.
