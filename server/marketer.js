@@ -34,6 +34,8 @@ export const MARKETER_DEFAULTS = {
   platforms: ['fb', 'ig'],
   // Sasaran bilangan post seminggu (untuk pelan mingguan). 0 = tiada sasaran.
   seminggu: 3,
+  // Jam peringatan WhatsApp harian (HH:MM). Kosong = tiada peringatan.
+  ingat: '',
   waktu: '',
   tema: '',
   hashtag: '',
@@ -50,6 +52,7 @@ export function loadMarketer(store) {
   if (str(s.prompt).trim()) m.prompt = s.prompt;
   if (validPlatforms(s.platforms)) m.platforms = [...new Set(s.platforms)];
   if (Number.isInteger(s.seminggu) && s.seminggu >= 0 && s.seminggu <= MAX_SEMINGGU) m.seminggu = s.seminggu;
+  if (typeof s.ingat === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s.ingat)) m.ingat = s.ingat;
   for (const f of MARKETER_FIELDS) if (typeof s[f.key] === 'string') m[f.key] = s[f.key];
   return m;
 }
@@ -63,7 +66,9 @@ export function saveMarketer(store, input) {
   if (!input.platforms.length) throw new Error('Pilih sekurang-kurangnya satu platform');
   const seminggu = Number(input.seminggu ?? MARKETER_DEFAULTS.seminggu);
   if (!Number.isInteger(seminggu) || seminggu < 0 || seminggu > MAX_SEMINGGU) throw new Error(`Post seminggu mesti 0 hingga ${MAX_SEMINGGU}`);
-  const m = { prompt, platforms: [...new Set(input.platforms)], seminggu };
+  const ingat = String(input.ingat ?? '').trim();
+  if (ingat && !/^([01]\d|2[0-3]):[0-5]\d$/.test(ingat)) throw new Error('Jam peringatan mesti HH:MM, contoh 08:30');
+  const m = { prompt, platforms: [...new Set(input.platforms)], seminggu, ingat };
   for (const f of MARKETER_FIELDS) {
     const v = input[f.key] ?? '';
     if (typeof v !== 'string') throw new Error(`${f.label}: mesti teks`);

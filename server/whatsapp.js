@@ -9,6 +9,9 @@ import { extractFiles, resolveAllowed } from './files.js';
 import { structure, stepKey, keyName } from './formats.js';
 import { kindName } from './library.js';
 import { loadNames } from './names.js';
+import { loadMarketer } from './marketer.js';
+import { handover, weekInstruction, parseDahPost, reminderDue, reminderText, nowKL, RECENT_POSTS } from './haq.js';
+import { addDays, today } from './library.js';
 
 export const DEFAULT_WA = { enabled: false, owner: '' };
 const MAX_FILES = 6;
@@ -73,10 +76,10 @@ export function withImages(text, paths) {
 }
 
 const clip = (t, n) => (t.length > n ? t.slice(0, n) + '\n[...]' : t);
-const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer atau Editor (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari, *pustaka visual* untuk poster dan video)\n*kalendar*: post 7 hari akan datang\n*projek butiran*: hantar gambar kerja pasang dulu, kemudian contoh *projek Taman Melati, 4 kamera Tiandy* untuk post projek siap\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
+const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer atau Editor (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari, *pustaka visual* untuk poster dan video)\n*kalendar*: post 7 hari akan datang\n*haq hari*: pakej post untuk draf hari ini\n*haq minggu*: rancang kalendar 7 hari mulai esok\n*dah post 15*: tanda draf #15 sudah dipost\n*projek butiran*: hantar gambar kerja pasang dulu, kemudian contoh *projek Taman Melati, 4 kamera Tiandy* untuk post projek siap\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
 const DECIDE_RE = /^(lulus|tolak)\b\s*#?(\d+)?\s*([\s\S]*)$/i;
 
-export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLib, log = console, fileOpts, inbox = inboxDir, albumWait = ALBUM_WAIT_MS }) {
+export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLib, log = console, fileOpts, inbox = inboxDir, albumWait = ALBUM_WAIT_MS, clock = () => new Date(), tickMs = 60000 }) {
   let sock = null, lib = null, stopping = false, retry = 0, retryT = null, pairNumber = null;
   const st = { status: 'off', code: null, me: null, error: null };
   const replyTo = new Map(); // taskId -> jid pemilik yang beri arahan
@@ -267,6 +270,26 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
       for (const it of items.filter(x => media(x).length).slice(0, 4)) await sendFiles(jid, media(it).slice(0, 1), null, `#${it.id}`);
       return;
     }
+    // Aliran harian Marketer (haq.js).
+    const dp = parseDahPost(text);
+    if (dp) {
+      if (!dp.length) return send(jid, { text: 'Sebut nombor draf, contoh *dah post 15*.' });
+      const ok = [], bad = [];
+      for (const id of dp) { try { store.lib.update(id, { status: 'dipost' }); ok.push('#' + id); } catch { bad.push('#' + id); } }
+      return send(jid, { text: (ok.length ? `✅ ${ok.join(', ')} ditanda dipost.` : '') + (bad.length ? `${ok.length ? '\n' : ''}Tiada dalam pustaka: ${bad.join(', ')}` : '') });
+    }
+    if (/^haq\s+hari$/i.test(text)) {
+      const items = store.lib.upcoming(1).filter(it => it.agent === 'writer' && !it.haq_task);
+      if (!items.length) return send(jid, { text: 'Tiada draf baharu untuk hari ini dalam Kalendar. Cuba *haq minggu* untuk rancang minggu depan.' });
+      const r = handover({ store, office }, items.map(i => i.id));
+      replyTo.set(r.task.id, jid);
+      return remember(await send(jid, { text: `📦 ${loadNames(store).marketer || 'Marketer'} sediakan pakej untuk ${r.items.map(i => '#' + i.id).join(', ')} (tugasan #${r.task.id}).${items.length > r.items.length ? ` Baki ${items.length - r.items.length} draf: hantar *haq hari* sekali lagi selepas ini.` : ''}` }), r.task.id);
+    }
+    if (/^haq\s+minggu$/i.test(text)) {
+      const t = office.submit(weekInstruction(loadMarketer(store), store.lib.recentPosted(RECENT_POSTS)));
+      replyTo.set(t.id, jid);
+      return remember(await send(jid, { text: `🗓️ Pelan 7 hari mulai ${addDays(today(), 1)} sedang dirancang (tugasan #${t.id}). Draf masuk ke Kalendar.` }), t.id);
+    }
     if (/^pilih\b/i.test(text)) return send(jid, { text: 'Tulis nombor versi, contoh *pilih 2*, atau *pilih 12 2* untuk tugasan #12.' });
     const c = text.match(/^cuba(?:\s+semula)?\s*#?(\d+)?\s*$/i);
     if (c) {
@@ -298,6 +321,20 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     } catch (e) {
       await send(jid, { text: 'Tak dapat terima arahan: ' + e.message });
     }
+  }
+
+  // Peringatan harian (Tetapan Marketer > Jam peringatan): senarai draf hari ini kepada pemilik, sekali sehari.
+  let tickT = null;
+  async function remindTick() {
+    if (!sock || st.status !== 'connected') return false;
+    const m = loadMarketer(store), owner = loadWaSettings(store).owner;
+    const now = nowKL(clock());
+    if (!owner || !reminderDue(m.ingat, store.getSetting('haq_ingat'), now)) return false;
+    store.setSetting('haq_ingat', now.date); // tanda dulu supaya tidak berulang walaupun gagal hantar
+    const items = store.lib.upcoming(1, now.date).filter(it => it.agent === 'writer');
+    if (!items.length) return false;
+    await send(owner + '@s.whatsapp.net', { text: reminderText(items, loadNames(store).marketer) });
+    return true;
   }
 
   async function send(jid, content) {
@@ -391,6 +428,11 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     }
   });
 
+  if (tickMs > 0) {
+    tickT = setInterval(() => remindTick().catch(err => log.error('[whatsapp] gagal hantar peringatan', err.message)), tickMs);
+    tickT.unref?.();
+  }
+
   async function close() {
     clearTimeout(retryT);
     if (!sock) return;
@@ -401,6 +443,7 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
 
   return {
     status,
+    remindTick,
     start: () => start().catch(e => set({ status: 'error', error: e.message })),
     pair: async number => {
       const n = normalizePhone(number);
