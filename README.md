@@ -180,6 +180,26 @@ Marketer belum post sendiri. Hasilnya ialah satu pakej bagi setiap platform: mas
 
 Contoh arahan: "Buat post promosi pakej 4 kamera untuk Facebook dan WhatsApp Status, dengan poster".
 
+### Saiz visual ikut platform
+
+Bila Marketer terima gambar dari Editor, dia ubah saiz gambar pilihan kepada saiz setiap platform aktif sebelum tulis pakej. Setiap pakej dapat fail sendiri pada baris VISUAL. Gambar asal kekal penuh di tengah dengan latar kabur, jadi teks poster tidak terpotong. Video tidak diubah saiz.
+
+Alat yang sama boleh diguna terus:
+
+```
+node ~/.openclaw/workspace-marketer/tools/hanan-video.mjs platform poster.png fb ig wa_status
+node ~/.openclaw/workspace-marketer/tools/hanan-video.mjs platform poster.png tiktok --fit pad --bg '#0a3d91'
+```
+
+| Platform | Saiz |
+|---|---|
+| `fb` | 1200 x 630 |
+| `ig` | 1080 x 1080 |
+| `ig_potret` | 1080 x 1350 |
+| `wa_status`, `tiktok` | 1080 x 1920 |
+
+`--fit blur` (default), `pad` (jalur warna `--bg`) atau `cover` (penuhkan bingkai, tepi dipotong). `--out-dir` untuk folder lain. Alat dipasang ke workspace Marketer setiap kali server dihidupkan, kalau folder `~/.openclaw/workspace-marketer` wujud.
+
 ## Jenis visual Editor
 
 CEO pilih satu jenis visual untuk setiap langkah Editor (medan `format`). Kalau CEO tidak pilih atau pilih jenis yang tidak sah, server teka dari kata kunci dalam tugasan dan arahan ("poster Instagram" ialah post Instagram; nama platform mengatasi perkataan poster). Kalau tiada petunjuk, tiada saiz dipaksa. Editor dapat saiz tepat dan peraturan susun atur jenis itu (zon selamat, tahap teks, format fail):

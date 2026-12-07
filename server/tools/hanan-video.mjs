@@ -10,6 +10,7 @@
 //   node hanan-video.mjs audio <video> <muzik> [--vol 0.25] [--out f]
 //   node hanan-video.mjs subs <video> <fail.srt> [--out f]
 //   node hanan-video.mjs convert <fail> <mp4|gif|mp3|m4a|wav|jpg|png> [--at 1] [--out f]
+//   node hanan-video.mjs platform <gambar> <fb|ig|ig_potret|wa_status|tiktok|WxH> ... [--fit blur|pad|cover] [--bg white] [--out-dir d]
 //   node hanan-video.mjs slideshow <gambar1> <gambar2> ... [--sec 3] [--fade 0.6] [--size 1080x1920] [--fps 30] [--music f] [--vol 0.5] [--out f]
 //
 // Fail hasil sentiasa baharu (tidak menimpa fail sedia ada). Baris akhir output: "HASIL: <laluan penuh>".
@@ -166,6 +167,33 @@ export function normalizeArgs({ inp, out, w, h, fps = 30, hasAudio, enc }) {
 }
 
 // Laluan fail hasil yang belum wujud: nama, nama-2, nama-3, ...
+// Saiz gambar setiap platform. Mesti sama dengan server/visuals.js (diuji).
+export const PLATFORM_SIZES = {
+  fb: [1200, 630], ig: [1080, 1080], ig_potret: [1080, 1350], wa_status: [1080, 1920], tiktok: [1080, 1920],
+};
+export const FITS = ['blur', 'pad', 'cover'];
+
+export function platformTarget(t) {
+  const k = String(t ?? '').toLowerCase();
+  if (PLATFORM_SIZES[k]) return { key: k, w: PLATFORM_SIZES[k][0], h: PLATFORM_SIZES[k][1] };
+  if (/^\d+x\d+$/i.test(k)) { const { w, h } = parseSize(k); return { key: `${w}x${h}`, w, h }; }
+  throw new Error(`Platform tidak dikenali: "${t}". Guna ${Object.keys(PLATFORM_SIZES).join(', ')} atau WxH.`);
+}
+
+// Satu gambar ke saiz platform. blur: gambar penuh di tengah atas latar kabur (tiada teks terpotong).
+// pad: gambar penuh dengan jalur warna `bg`. cover: penuhkan bingkai, tepi dipotong.
+export function platformArgs({ inp, out, w, h, fit = 'blur', bg = 'white' }) {
+  if (!FITS.includes(fit)) throw new Error(`--fit mesti ${FITS.join(', ')}`);
+  if (!/^(#[0-9a-f]{6}|[a-z]{3,20})$/i.test(bg)) throw new Error('--bg mesti nama warna atau #rrggbb');
+  const head = ['-y', '-i', inp];
+  const tail = ['-frames:v', '1', '-update', '1', out];
+  if (fit === 'cover') return [...head, '-vf', `scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1`, ...tail];
+  if (fit === 'pad') return [...head, '-vf', `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=${bg},setsar=1`, ...tail];
+  return [...head, '-filter_complex',
+    `[0:v]split=2[a][b];[a]scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},boxblur=20:2[bg];[b]scale=${w}:${h}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1`,
+    ...tail];
+}
+
 export function uniquePath(path, exists = existsSync) {
   if (!exists(path)) return path;
   const ext = extname(path), stem = path.slice(0, path.length - ext.length);
@@ -298,6 +326,22 @@ const COMMANDS = {
     const a = convertArgs({ inp: abs(file), out, at: num(flags.at, 'at', { min: 0, def: 1 }), duration: p.duration });
     ff(a || ['-y', '-i', abs(file), ...vcodec(encoder()), ...AUDIO, ...FAST, out]);
     report(out);
+  },
+  platform([file, ...targets], flags) {
+    if (!file || !targets.length) throw new Error('Guna: platform <gambar> <fb|ig|ig_potret|wa_status|tiktok|WxH> ... [--fit blur|pad|cover]');
+    if (!IMAGES.includes(extname(file).toLowerCase())) throw new Error(`Bukan gambar yang disokong (png, jpg, webp): ${file}`);
+    if (!existsSync(abs(file))) throw new Error(`Fail tiada: ${file}`);
+    if (flags.out) throw new Error('Guna --out-dir untuk arahan platform (satu fail bagi setiap platform)');
+    const list = [...new Map(targets.map(t => { const x = platformTarget(t); return [x.key, x]; })).values()];
+    const dir = flags['out-dir'] ? abs(flags['out-dir']) : dirname(abs(file));
+    if (!existsSync(dir)) throw new Error(`Folder tiada: ${dir}`);
+    const stem = basename(file, extname(file));
+    for (const t of list) {
+      const out = uniquePath(join(dir, `${stem}-${t.key}.png`));
+      ff(platformArgs({ inp: abs(file), out, w: t.w, h: t.h, fit: flags.fit || 'blur', bg: flags.bg || 'white' }));
+      console.log(`PLATFORM ${t.key}: ${t.w}x${t.h}`);
+      report(out);
+    }
   },
   slideshow(images, flags) {
     if (!images.length) throw new Error('Guna: slideshow <gambar1> <gambar2> ... [--sec 3] [--music fail]');

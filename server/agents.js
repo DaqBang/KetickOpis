@@ -5,7 +5,7 @@ import { editorBlock, editorVariants, editorVariantBlock } from './editor.js';
 import { marketerBlock, packageBlock } from './marketer.js';
 import { visualBlock, visualList, VISUALS } from './visuals.js';
 const VISUALS_IMG = step => VISUALS[step.format]?.kind !== 'video';
-import { toolsBlock, wantsTools } from './editortools.js';
+import { toolsBlock, wantsTools, marketerToolsBlock } from './editortools.js';
 import { visualBrief } from './brief.js';
 import { checkVisuals, VISUAL_CHECKLIST } from './visualcheck.js';
 
@@ -85,6 +85,8 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
     if (VISUALS_IMG(step)) p += '\n\nDi hujung balasan, tulis satu baris "SEMAKAN:" yang jujur: saiz sepadan atau tidak, teks cukup besar, logo dan teks tetap ada atau tiada, nombor hubungi sama tepat dengan arahan. Kalau ada yang tidak dapat dibuat, tulis apa dan kenapa. Jangan tulis ok kalau tidak pasti.';
   }
   if (step.agent === 'marketer') p += packageBlock();
+  // Visual dari Editor: Marketer ubah saiz ikut setiap platform aktif.
+  if (step.agent === 'marketer' && previous?.agent === 'editor') p += marketerToolsBlock((settings?.marketer || DEFAULTS.marketer).platforms);
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
   if (step.agent === 'editor') p += visualBrief(previous);

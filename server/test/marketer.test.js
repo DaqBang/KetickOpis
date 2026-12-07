@@ -125,3 +125,60 @@ test('pakej tanpa HASHTAG: caption sampai hujung', () => {
   assert.equal(r.sections[0].text, 'Hook kuat\nbaris dua');
   assert.equal(r.sections[0].label, 'TikTok');
 });
+
+// ---------- Saiz visual ikut platform ----------
+import { mkdtempSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { installTools, marketerToolsBlock, toolPath } from '../editortools.js';
+import { PLATFORM_SIZES, platformTarget, platformArgs } from '../tools/hanan-video.mjs';
+import { VISUALS } from '../visuals.js';
+
+test('saiz platform alat sama dengan jenis visual server', () => {
+  assert.deepEqual(PLATFORM_SIZES.fb, [VISUALS.fb_post.w, VISUALS.fb_post.h]);
+  assert.deepEqual(PLATFORM_SIZES.ig, [VISUALS.ig_post.w, VISUALS.ig_post.h]);
+  assert.deepEqual(PLATFORM_SIZES.wa_status, [VISUALS.wa_status.w, VISUALS.wa_status.h]);
+  assert.deepEqual(PLATFORM_SIZES.tiktok, [VISUALS.video_reel.w, VISUALS.video_reel.h]);
+  for (const k of ['fb', 'ig', 'tiktok', 'wa_status']) assert.ok(PLATFORM_SIZES[k], k); // setiap platform Marketer ada saiz
+});
+
+test('sasaran platform: nama, WxH dan ralat', () => {
+  assert.deepEqual(platformTarget('IG'), { key: 'ig', w: 1080, h: 1080 });
+  assert.deepEqual(platformTarget('801x601'), { key: '800x600', w: 800, h: 600 });
+  assert.throws(() => platformTarget('myspace'), /tidak dikenali/);
+});
+
+test('argumen ffmpeg platform: blur, pad, cover dan input tidak sah', () => {
+  const blur = platformArgs({ inp: 'a.png', out: 'b.png', w: 1080, h: 1920 }).join(' ');
+  assert.match(blur, /boxblur/);
+  assert.match(blur, /overlay=\(W-w\)\/2:\(H-h\)\/2/);
+  assert.match(platformArgs({ inp: 'a.png', out: 'b.png', w: 1200, h: 630, fit: 'pad', bg: '#0a3d91' }).join(' '), /pad=1200:630.*color=#0a3d91/);
+  assert.match(platformArgs({ inp: 'a.png', out: 'b.png', w: 1200, h: 630, fit: 'cover' }).join(' '), /crop=1200:630/);
+  assert.throws(() => platformArgs({ inp: 'a', out: 'b', w: 1, h: 1, fit: 'zoom' }), /--fit/);
+  assert.throws(() => platformArgs({ inp: 'a', out: 'b', w: 1, h: 1, bg: 'red;rm' }), /--bg/);
+});
+
+test('alat dipasang ke workspace Marketer, dan Marketer dapat arahan saiz bila ada visual Editor', () => {
+  const oc = mkdtempSync(join(tmpdir(), 'oc-'));
+  assert.equal(marketerToolsBlock(['fb'], oc), ''); // belum dipasang
+  assert.equal(installTools({ oc, ws: 'workspace-marketer' }).ok, false);
+  mkdirSync(join(oc, 'workspace-marketer'));
+  assert.equal(installTools({ oc, ws: 'workspace-marketer' }).ok, true);
+  const b = marketerToolsBlock(['fb', 'wa_status'], oc);
+  assert.ok(b.includes(`node ${toolPath(oc, 'workspace-marketer')} platform <laluan gambar> fb wa_status`));
+  assert.equal(marketerToolsBlock([], oc), '');
+
+  const prev = process.env.OPENCLAW_HOME;
+  process.env.OPENCLAW_HOME = oc;
+  try {
+    const store = fresh();
+    saveMarketer(store, { ...base, platforms: ['ig', 'tiktok'] });
+    const s = loadSettings(store);
+    const withVis = workerPrompt({ agent: 'marketer', task: 'post' }, 'post', { agent: 'editor', output: 'Siap: /x/poster.png' }, s);
+    assert.match(withVis, /platform <laluan gambar> ig tiktok/);
+    const noVis = workerPrompt({ agent: 'marketer', task: 'post' }, 'post', { agent: 'writer', output: 'CAPTION:\nhai' }, s);
+    assert.doesNotMatch(noVis, /platform <laluan gambar>/);
+  } finally {
+    if (prev === undefined) delete process.env.OPENCLAW_HOME; else process.env.OPENCLAW_HOME = prev;
+  }
+});
