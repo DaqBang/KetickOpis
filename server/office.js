@@ -1,4 +1,7 @@
-import { upcomingEvents } from './haq.js';
+import { upcomingEvents, nowKL } from './haq.js';
+// "2026-12-07 (Isnin) 12:30": supaya Marketer boleh tulis JADUAL yang betul.
+const HARI = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
+const nowLabel = (d = new Date()) => { const n = nowKL(d); return `${n.date} (${HARI[new Date(n.date + 'T00:00:00Z').getUTCDay()]}) ${n.hm}`; };
 import { EventEmitter } from 'node:events';
 import { AGENTS, WORKERS, ceoPrompt, workerPrompt, reviewPrompt, redoPrompt, fallbackPlan } from './agents.js';
 import { pickJsonObject } from './openclaw.js';
@@ -131,7 +134,7 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
         // Writer: contoh tulisan berbintang dari Pustaka untuk jenis yang sama, dan tarikh hari ini untuk kalendar.
         // Marketer: post terkini dari log supaya tidak berulang.
         const extra = s.agent === 'writer' ? { examples: store.lib.examples(s.format, 2).map(x => x.text), today: today() }
-          : s.agent === 'marketer' ? { recent: store.lib.recentPosted(8), abResults: store.ab.recent(5) } : {};
+          : s.agent === 'marketer' ? { recent: store.lib.recentPosted(8), abResults: store.ab.recent(5), now: nowLabel() } : {};
         // Acara akan datang (kempen bermusim) sebagai sudut post.
         if (s.agent === 'marketer' || (s.agent === 'writer' && s.format === 'kalendar')) extra.events = upcomingEvents(settings.marketer.kempen);
         const afterCalendar = input?.agent === 'writer' && input.format === 'kalendar';
@@ -341,6 +344,8 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
 
   return {
     bus, submit, decide, choose, awaiting, retry,
+    // Event dari luar pejabat (jadual post) ke log dan PWA.
+    log: emit,
     agents: () => {
       const done = store.doneCounts();
       return AGENTS.map(a => ({ ...a, ...state[a.id], done: done[a.id] || 0 }));

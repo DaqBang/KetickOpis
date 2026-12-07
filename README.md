@@ -227,6 +227,32 @@ Arahan WhatsApp:
 | `menang 12 A` | Tanda versi A menang untuk semua platform dalam tugasan #12 |
 | `pesaing <teks>` | Analisis post pesaing dan cadang balasan |
 
+### Auto-post Facebook, Instagram dan Threads
+
+Marketer sediakan pakej dengan baris `JADUAL: YYYY-MM-DD HH:MM` (masa Malaysia). Tiada apa dipost sebelum kau lulus:
+
+- PWA: pada kad tugasan, bahagian **📮 Auto-post**, tekan **📅 Jadual post**. Kosongkan masa untuk ikut JADUAL setiap pakej, atau pilih masa sendiri. A/B: pilih versi (lalai A).
+- WhatsApp: `jadual 12`, `jadual 12 B`, `jadual 12 fb ig`, `jadual 12 2026-12-08 20:30`. Senarai: `jadual`. Batal: `batal post 5`. Cuba semula: `post semula 5`.
+
+Server semak setiap minit dan post ke Facebook, Instagram dan Threads. Bot WhatsApp beri tahu bila post keluar (dengan pautan) atau gagal. Draf Kalendar yang diserah kepada Marketer ditanda `dipost` sendiri.
+
+- WhatsApp Status dan TikTok tidak boleh auto-post: salin dengan tangan.
+- Instagram perlukan gambar. Video belum disokong untuk auto-post.
+- Tablet mesti hidup dan app OpenClaw berjalan pada masa JADUAL. Post yang terlepas lebih 6 jam ditanda `terlepas` dan tidak dipost lewat.
+- Kalau server mati semasa menghantar, post ditanda `gagal` dan tidak dicuba sendiri (elak post berganda). Semak di platform dahulu.
+
+#### Sambungan Meta (Tetapan Marketer > Sambungan Meta)
+
+Token disimpan dalam pangkalan data tablet sahaja, dan PWA hanya tunjuk 4 aksara terakhir. Jangan kongsi token.
+
+1. Di developers.facebook.com, buat app jenis Business. Tambah use case untuk urus Page, Instagram, dan Threads API. App dalam mod Development cukup untuk akaun sendiri (akaun kau mesti ada peranan dalam app).
+2. **Facebook dan Instagram**: dalam Graph API Explorer, pilih app, beri permission `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `read_insights`, `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `business_management`, kemudian jana token pengguna. Panjangkan token itu (Access Token Debugger > Extend). Panggil `me/accounts` dengan token panjang: salin `id` dan `access_token` Page. Token Page dari token pengguna panjang tidak tamat.
+3. Isi **Facebook Page ID** dan **Token Page**, tekan **Simpan sambungan**, kemudian **Cari dari Page** untuk ID Instagram.
+4. **Threads**: dalam use case Threads, tambah akaun Threads kau sebagai tester dan terima jemputan dalam app Threads. Jana token dengan `threads_basic` dan `threads_content_publish`, tukar kepada token 60 hari. ID pengguna dari `me` (graph.threads.net). Token Threads diperbaharui sendiri setiap minggu.
+5. Tekan **Uji sambungan**: patut keluar nama Page, `@instagram` dan `@threads`.
+
+Rujukan: dokumentasi Meta untuk Instagram Content Publishing, Threads API dan Pages API. Label menu di Meta mungkin berubah.
+
 ## Jenis visual Editor
 
 CEO pilih satu jenis visual untuk setiap langkah Editor (medan `format`). Kalau CEO tidak pilih atau pilih jenis yang tidak sah, server teka dari kata kunci dalam tugasan dan arahan ("poster Instagram" ialah post Instagram; nama platform mengatasi perkataan poster). Kalau tiada petunjuk, tiada saiz dipaksa. Editor dapat saiz tepat dan peraturan susun atur jenis itu (zon selamat, tahap teks, format fail):

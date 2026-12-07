@@ -233,6 +233,9 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .setf .smsg{flex:1 1 200px;font-size:14px;color:var(--mut)}
 .setf .smsg.bad{color:var(--bad)}
 .apv{display:flex;flex-wrap:wrap;gap:4px 18px}
+.sched{margin-top:10px;padding:10px;border:1px dashed var(--line,#555);border-radius:10px;display:grid;gap:6px}
+.sched .pr{font-size:14px}
+.sched .smsg{white-space:pre-line}
 .chk{display:flex;gap:10px;align-items:center;font-weight:700;min-height:44px}
 .chk input{width:22px;height:22px;accent-color:var(--acc)}
 .fld select{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);color:var(--ink);font-size:16px;min-height:44px}
@@ -468,6 +471,18 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
         <p class="hint" id="mkRules"></p>
       </fieldset>
       <fieldset>
+        <legend>Sambungan Meta (auto-post)</legend>
+        <p class="hint">Facebook Page, Instagram Business dan Threads. Selepas kau tekan <b>📅 Jadual post</b> pada tugasan (atau WhatsApp <b>jadual 12</b>), sistem post sendiri pada JADUAL setiap pakej. Instagram dan Threads guna gambar yang dimuat naik melalui Page, jadi Page mesti disambung. Token disimpan dalam tablet ini sahaja. Panduan dapatkan token ada dalam README.</p>
+        <div class="fld"><label for="mtPage">Facebook Page ID</label><input id="mtPage" inputmode="numeric" autocomplete="off"></div>
+        <div class="fld"><label for="mtPageTok">Token Page</label><input id="mtPageTok" type="password" autocomplete="off" placeholder="Kosongkan untuk kekalkan token sekarang"></div>
+        <div class="fld"><label for="mtIg">Instagram Business ID</label><input id="mtIg" inputmode="numeric" autocomplete="off"><button class="btn2" type="button" id="mtIgFind">Cari dari Page</button></div>
+        <div class="fld"><label for="mtTh">Threads user ID</label><input id="mtTh" inputmode="numeric" autocomplete="off"></div>
+        <div class="fld"><label for="mtThTok">Token Threads</label><input id="mtThTok" type="password" autocomplete="off" placeholder="Kosongkan untuk kekalkan token sekarang"><span class="hint">Token Threads diperbaharui sendiri setiap minggu.</span></div>
+        <div class="fld"><label for="mtVer">Versi Graph API</label><input id="mtVer" autocomplete="off" placeholder="v25.0"></div>
+        <div><button class="btn2" type="button" id="mtSave">Simpan sambungan</button> <button class="btn2" type="button" id="mtTest">Uji sambungan</button></div>
+        <p class="smsg" id="mtMsg" role="status"></p>
+      </fieldset>
+      <fieldset>
         <legend>Prompt Marketer</legend>
         <p class="hint">Cara Marketer berfikir dan bekerja. Tetapan di atas dan format pakej ditambah sendiri oleh sistem.</p>
         <div class="fld"><label for="mkPrompt">Prompt</label><textarea id="mkPrompt" class="big" spellcheck="false"></textarea><span class="cnt" id="mkCnt"></span></div>
@@ -694,6 +709,13 @@ function describe(e) {
   if (e.type === 'library') return [e.agent || 'writer', `simpan ${e.ids.length} ${e.agent === 'editor' ? 'visual' : 'tulisan'} ke Pustaka (tugasan #${e.taskId})`];
   if (e.type === 'choice') return ['system', `tugasan #${e.taskId}: versi ${e.chosen} ${NAME[e.agent] || e.agent || 'Writer'} dipilih`];
   if (e.type === 'approval') return ['system', `tugasan #${e.taskId}: ${NAME[e.agent] || e.agent} ${e.approved ? 'diluluskan' : 'ditolak'}${e.note ? ' (' + short(e.note, 60) + ')' : ''}`];
+  if (e.type === 'post') {
+    if (e.status === 'jadual') return ['marketer', `jadual post tugasan #${e.taskId}: ${e.posts.map(p => `${p.platform} ${p.at}`).join(', ')}`];
+    if (e.status === 'dipost') return ['marketer', `dipost ke ${e.platform}` + (e.taskId ? ` (tugasan #${e.taskId})` : '')];
+    if (e.status === 'gagal' || e.status === 'terlepas') return ['system', `post #${e.id} ke ${e.platform} ${e.status}: ${short(e.error || e.at || '', 120)}`];
+    if (e.status === 'batal') return ['marketer', `post #${e.id} ke ${e.platform} dibatalkan`];
+    if (e.status === 'amaran') return ['system', e.error];
+  }
   if (e.type === 'review' && e.status === 'error') return ['system', `semakan CEO tugasan #${e.taskId} gagal, hasil diserah tanpa semakan`];
   if (e.type === 'step') {
     if (e.status === 'running') return [e.agent, `mula: ${short(e.task, 80)}`];
@@ -774,13 +796,27 @@ function chooseHtml(t, s) {
 // Hasil Writer ikut bahagian (server/formats.js): butang salin untuk setiap bahagian dan untuk teks siap post.
 const PLBL = { CAPTION: 'Caption', HASHTAG: 'Hashtag', SKRIP: 'Skrip', MESEJ: 'Mesej', TAJUK: 'Tajuk', ARTIKEL: 'Artikel',
   'TEKS UTAMA PENDEK': 'Teks utama (pendek)', 'TEKS UTAMA PANJANG': 'Teks utama (panjang)', PENERANGAN: 'Penerangan', BUTANG: 'Butang' };
+// ---------- Jadual post (auto-post Marketer) ----------
+// Mesej dalam kotak jadual (bukan alert(), supaya tidak menyekat pelayar).
+function alertBox(box, text) { let p = box.querySelector('.smsg'); if (!p) { p = document.createElement('p'); p.className = 'smsg'; box.append(p); } p.textContent = text; }
+const PNAME = { fb: 'Facebook', ig: 'Instagram', threads: 'Threads' };
+const PSTAT = { jadual: '📅 dijadual', menghantar: '⏳ menghantar', dipost: '✅ dipost', gagal: '❌ gagal', terlepas: '⏰ terlepas', batal: '🗑️ batal' };
+function postsHtml(t, s) {
+  if (s.agent !== 'marketer' || !s.parts?.sections?.some(x => ['fb', 'ig', 'threads'].includes(x.platform))) return '';
+  const ab = s.parts.sections.some(x => x.ab);
+  const list = (t.posts || []).filter(p => p.status !== 'batal');
+  return `<div class="sched"><b>📮 Auto-post</b>
+    ${list.map(p => `<div class="pr">${esc(PNAME[p.platform] || p.platform)} · ${esc(p.at)} · ${PSTAT[p.status] || esc(p.status)}${p.permalink ? ` · <a href="${esc(p.permalink)}" target="_blank" rel="noopener">lihat</a>` : ''}${p.status === 'jadual' ? ` <button type="button" class="cp" data-pcancel="${p.id}">Batal</button>` : ''}${p.status === 'gagal' || p.status === 'terlepas' ? ` <button type="button" class="cp" data-pretry="${p.id}">Cuba semula</button>` : ''}${p.error && p.status !== 'dipost' ? `<br><small class="err">${esc(p.error)}</small>` : ''}</div>`).join('')}
+    <div class="la">${ab ? `<select data-sver aria-label="Versi"><option>A</option><option>B</option></select>` : ''}<input type="datetime-local" data-sat aria-label="Masa post (kosong = ikut JADUAL pakej)"><button type="button" class="cp rdy" data-sched="${t.id}">📅 Jadual post</button></div>
+    <small class="hint">Kosongkan masa untuk ikut JADUAL setiap pakej. Facebook, Instagram dan Threads sahaja; platform lain salin dengan tangan.</small></div>`;
+}
 function partsHtml(t, s) {
   const k = `${t.id}:${s.seq}`;
   // A/B Marketer: butang pemenang; versi yang ditanda menang dapat 🏆.
   const won = x => x.ab && (t.ab || []).some(r => r.platform === x.platformName && r.win === x.text);
   const abBtn = x => x.ab && s.agent === 'marketer' ? (won(x) ? '<span class="chs">🏆 Menang</span>' : `<button type="button" class="cp" data-abwin="${t.id}" data-abp="${esc(x.platformName)}" data-abv="${x.ab}">🏆 ${x.ab} menang</button>`) : '';
   return `<div class="parts">${s.parts.sections.map((x, i) => `<div class="part"><div class="ph"><b>${esc(PLBL[x.label] || x.label)}</b>${abBtn(x)}<button type="button" class="cp" data-copy="${k}:${i}">Salin</button></div>${x.visual ? `<p class="hint">🖼 Visual: ${esc(x.visual)}</p>` : ''}<pre class="out">${esc(x.text)}</pre></div>`).join('')}</div>
-    ${s.parts.nota ? `<p class="hint">📝 ${esc(s.parts.nota)}</p>` : ''}
+    ${s.parts.nota ? `<p class="hint">📝 ${esc(s.parts.nota)}</p>` : ''}${postsHtml(t, s)}
     ${s.parts.ready ? `<button type="button" class="cp rdy" data-copy="${k}:ready">📋 Salin siap post</button>` : ''}<button type="button" class="cp" data-copy="${k}">Salin teks penuh</button>`;
 }
 // Kemas kini ikut tugasan: hanya tugasan yang berubah dilukis semula, supaya video yang sedang dimainkan tidak terhenti.
@@ -846,6 +882,22 @@ $('tasks').addEventListener('click', async e => {
     return;
   }
   if (e.target.closest('[data-save],[data-share]')) { await fileClick(e); return; }
+  const sb = e.target.closest('[data-sched],[data-pcancel],[data-pretry]');
+  if (sb) {
+    const box = sb.closest('.sched');
+    sb.disabled = true;
+    try {
+      let j;
+      if (sb.dataset.sched) {
+        const at = box.querySelector('[data-sat]').value.replace('T', ' ');
+        j = await api(`/api/tasks/${sb.dataset.sched}/schedule`, { method: 'POST', body: JSON.stringify({ at: at || null, version: box.querySelector('[data-sver]')?.value || null }) });
+        const note = j.scheduled.map(p => `${p.platform} ${p.at}`).concat(j.skipped.map(x => `${x.platform}: ${x.reason}`)).join('\n');
+        if (j.skipped.length) alertBox(box, note);
+      } else j = await api(`/api/posts/${sb.dataset.pcancel || sb.dataset.pretry}/${sb.dataset.pcancel ? 'cancel' : 'retry'}`, { method: 'POST' });
+      if (j.task) { const i = tasks.findIndex(t => t.id === j.task.id); if (i >= 0) tasks[i] = j.task; renderTasks(); }
+    } catch (err) { sb.disabled = false; alertBox(box, 'Gagal: ' + err.message); }
+    return;
+  }
   const w = e.target.closest('[data-abwin]');
   if (w) {
     w.disabled = true;
@@ -904,7 +956,7 @@ function onEvent(e) {
   if (e.type === 'names') { applyNames(e.names); return; }
   const d = describe(e); if (d) log(d[0], d[1], e.at);
   animate(e);
-  if (e.type === 'task' || e.type === 'step' || e.type === 'approval' || e.type === 'retry' || e.type === 'choice') refreshTasks();
+  if (e.type === 'task' || e.type === 'step' || e.type === 'approval' || e.type === 'retry' || e.type === 'choice' || e.type === 'post') refreshTasks();
   if (agOpen && (e.type === 'task' || e.type === 'step' || e.type === 'agent' || e.type === 'approval')) { clearTimeout(agT); agT = setTimeout(loadAgent, 400); }
 }
 
@@ -1145,6 +1197,39 @@ $('edForm').addEventListener('submit', async e => {
   $('edSave').disabled = false;
 });
 
+// ---------- Sambungan Meta ----------
+async function metaLoad() {
+  try {
+    const m = await api('/api/meta');
+    $('mtPage').value = m.pageId; $('mtIg').value = m.igId; $('mtTh').value = m.threadsId; $('mtVer').value = m.version;
+    $('mtPageTok').value = ''; $('mtThTok').value = '';
+    $('mtPageTok').placeholder = m.pageToken ? `Tersimpan (${m.pageToken}). Kosongkan untuk kekal.` : 'Tampal token Page';
+    $('mtThTok').placeholder = m.threadsToken ? `Tersimpan (${m.threadsToken}). Kosongkan untuk kekal.` : 'Tampal token Threads';
+    $('mtMsg').textContent = ['fb', 'ig', 'threads'].map(k => `${{ fb: 'Facebook', ig: 'Instagram', threads: 'Threads' }[k]}: ${m.ready[k] ? '✓ sedia' : 'belum'}`).join(' · ');
+  } catch (err) { $('mtMsg').textContent = 'Tak dapat baca sambungan: ' + err.message; }
+}
+const mtMsg = (t, bad) => { $('mtMsg').textContent = t; $('mtMsg').classList.toggle('bad', !!bad); };
+$('mtSave').addEventListener('click', async () => {
+  const body = { pageId: $('mtPage').value, igId: $('mtIg').value, threadsId: $('mtTh').value, version: $('mtVer').value || 'v25.0' };
+  if ($('mtPageTok').value.trim()) body.pageToken = $('mtPageTok').value;
+  if ($('mtThTok').value.trim()) body.threadsToken = $('mtThTok').value;
+  try { await api('/api/meta', { method: 'PUT', body: JSON.stringify(body) }); await metaLoad(); mtMsg('Sambungan disimpan. ' + $('mtMsg').textContent); }
+  catch (err) { mtMsg('Gagal simpan: ' + err.message, true); }
+});
+$('mtIgFind').addEventListener('click', async () => {
+  try { const m = await api('/api/meta/instagram', { method: 'POST' }); $('mtIg').value = m.igId; mtMsg('Instagram dijumpai dan disimpan: ' + m.igId); }
+  catch (err) { mtMsg(err.message, true); }
+});
+$('mtTest').addEventListener('click', async () => {
+  mtMsg('Menguji…');
+  try {
+    const { result } = await api('/api/meta/test', { method: 'POST' });
+    const names = { fb: 'Facebook', ig: 'Instagram', threads: 'Threads' };
+    const lines = Object.entries(result).map(([k, r]) => `${names[k]}: ${r.ok ? '✓ ' + r.name : '✗ ' + r.error}`);
+    mtMsg(lines.length ? lines.join(' · ') : 'Belum ada sambungan untuk diuji.', Object.values(result).some(r => !r.ok));
+  } catch (err) { mtMsg('Gagal uji: ' + err.message, true); }
+});
+
 // ---------- Tetapan Marketer ----------
 let mkDef = null, mkMax = 6000, mkDirty = false;
 function mkCount() { const n = $('mkPrompt').value.length; $('mkCnt').textContent = n + ' / ' + mkMax; $('mkCnt').classList.toggle('over', n > mkMax); }
@@ -1161,6 +1246,7 @@ async function openMarketer() {
     $('mkPlat').innerHTML = Object.entries(j.platforms).map(([id, p]) => `<label class="chk"><input type="checkbox" data-plat="${id}" ${k.platforms.includes(id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('');
     $('mkRules').innerHTML = Object.values(j.platforms).map(p => `<b>${esc(p.name)}</b>: ${esc(p.rule)}`).join('<br>');
     for (const el of $('mkForm').querySelectorAll('[data-m]')) el.value = k[el.dataset.m] || '';
+    metaLoad();
     $('mkAb').checked = k.ab === true;
     $('mkEvents').innerHTML = (j.events || []).length ? '<b>90 hari akan datang:</b> ' + j.events.map(e => esc(`${e.tarikh} ${e.nama}`)).join(' · ') + '<br>WhatsApp: <b>haq kempen &lt;nama&gt;</b> untuk rancang kempen 2 minggu.' : 'Tiada acara dalam 90 hari.';
     $('mkSem').value = k.seminggu; $('mkSem').max = j.maxSeminggu || 21; $('mkIngat').value = k.ingat || '';
