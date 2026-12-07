@@ -77,10 +77,10 @@ export function withImages(text, paths) {
 }
 
 const clip = (t, n) => (t.length > n ? t.slice(0, n) + '\n[...]' : t);
-const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer atau Editor (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari, *pustaka visual* untuk poster dan video)\n*kalendar*: post 7 hari akan datang\n*haq hari*: pakej post untuk draf hari ini\n*haq minggu*: rancang kalendar 7 hari mulai esok\n*dah post 15*: tanda draf #15 sudah dipost\n*haq kempen*: acara 60 hari akan datang (*haq kempen raya* untuk rancang kempen)\n*menang 12 A*: versi A/B yang menang dalam tugasan #12\n*jadual 12*: lulus pakej #12, post sendiri ke Facebook/Instagram/Threads ikut JADUAL (*jadual 12 fb 2026-12-08 20:30* untuk ubah)\n*jadual*: senarai post berjadual (*batal post 5*, *post semula 5*)\n*pesaing teks*: analisis post pesaing (tampal teks atau hantar gambar)\n*projek butiran*: hantar gambar kerja pasang dulu, kemudian contoh *projek Taman Melati, 4 kamera Tiandy* untuk post projek siap\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
+const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer atau Editor (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari, *pustaka visual* untuk poster dan video)\n*kalendar*: post 7 hari akan datang\n*haq hari*: pakej post untuk draf hari ini\n*haq minggu*: rancang kalendar 7 hari mulai esok\n*dah post 15*: tanda draf #15 sudah dipost\n*haq kempen*: acara 60 hari akan datang (*haq kempen raya* untuk rancang kempen)\n*menang 12 A*: versi A/B yang menang dalam tugasan #12\n*jadual 12*: lulus pakej #12, post sendiri ke Facebook/Instagram/Threads ikut JADUAL (*jadual 12 fb 2026-12-08 20:30* untuk ubah)\n*jadual*: senarai post berjadual (*batal post 5*, *post semula 5*)\n*haq laporan*: laporan prestasi 7 hari (sendiri setiap Isnin 9 pagi)\n*iklan butiran*: draf iklan Meta, contoh *iklan pakej 4 kamera Kajang*\n*pesaing teks*: analisis post pesaing (tampal teks atau hantar gambar)\n*projek butiran*: hantar gambar kerja pasang dulu, kemudian contoh *projek Taman Melati, 4 kamera Tiandy* untuk post projek siap\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
 const DECIDE_RE = /^(lulus|tolak)\b\s*#?(\d+)?\s*([\s\S]*)$/i;
 
-export function createWhatsApp({ office, store, poster = null, authDir, loadLib = defaultLoadLib, log = console, fileOpts, inbox = inboxDir, albumWait = ALBUM_WAIT_MS, clock = () => new Date(), tickMs = 60000 }) {
+export function createWhatsApp({ office, store, poster = null, reporter = null, authDir, loadLib = defaultLoadLib, log = console, fileOpts, inbox = inboxDir, albumWait = ALBUM_WAIT_MS, clock = () => new Date(), tickMs = 60000 }) {
   let sock = null, lib = null, stopping = false, retry = 0, retryT = null, pairNumber = null;
   const st = { status: 'off', code: null, me: null, error: null };
   const replyTo = new Map(); // taskId -> jid pemilik yang beri arahan
@@ -319,6 +319,15 @@ export function createWhatsApp({ office, store, poster = null, authDir, loadLib 
         return send(jid, { text: cancel ? `🗑️ Post #${p.id} (${PLATFORMS[p.platform]?.name || p.platform}) dibatalkan.` : `🔁 Post #${p.id} (${PLATFORMS[p.platform]?.name || p.platform}) dicuba semula dalam seminit.` });
       } catch (e) { return send(jid, { text: e.message }); }
     }
+    if (/^haq\s+laporan$/i.test(text)) {
+      if (!reporter) return send(jid, { text: 'Laporan belum tersedia.' });
+      await send(jid, { text: '📊 Mengambil data Insights…' });
+      try {
+        const t = await reporter.report({ force: true });
+        replyTo.set(t.id, jid);
+        return remember(await send(jid, { text: `📊 Laporan 7 hari sedang ditulis (tugasan #${t.id}).` }), t.id);
+      } catch (e) { return send(jid, { text: 'Tak dapat buat laporan: ' + e.message }); }
+    }
     const mn = parseMenang(text);
     if (mn) {
       try {
@@ -347,7 +356,7 @@ export function createWhatsApp({ office, store, poster = null, authDir, loadLib 
       return send(jid, { text: busy.length ? busy.map(a => `• ${loadNames(store)[a.id] || a.name}: ${a.detail || 'bekerja'}`).join('\n') + `\n\nDalam barisan: ${office.queued()}` : 'Semua agent lapang. Tiada tugasan berjalan.' });
     }
     if (/^pesaing\b[:\s]*$/i.test(text) && !freshImages().length) return send(jid, { text: 'Tampal post pesaing selepas *pesaing*, atau hantar screenshot dengan kapsyen *pesaing*.' });
-    text = expandShortcut(text);
+    text = expandShortcut(text, loadMarketer(store));
     const pj = text.match(/^projek\b\s*([\s\S]*)$/i);
     if (pj) {
       if (!freshImages().length) return send(jid, { text: 'Hantar gambar kerja pasang dulu (boleh beberapa), kemudian *projek butiran*, contoh *projek Taman Melati, 4 kamera Tiandy*.' });
@@ -398,7 +407,7 @@ export function createWhatsApp({ office, store, poster = null, authDir, loadLib 
     // Hasil akhir bagi setiap agent: langkah terakhir agent itu (termasuk pembetulan).
     const latest = new Map();
     for (const s of done) latest.set(stepKey(s), s);
-    let msg = `✅ Tugasan #${t.id} siap: ${clip(t.instruction, 120)}`;
+    let msg = `✅ Tugasan #${t.id} siap: ${clip(t.instruction.replace(/^\[MOD: \w+\]\n/, ''), 120)}`;
     if (t.summary) msg += `\n\n*Laporan CEO*\n${t.summary}`;
     else if (t.reply) msg += `\n\n*CEO:* ${t.reply}`;
     for (const [k, s] of latest) {
@@ -461,6 +470,11 @@ export function createWhatsApp({ office, store, poster = null, authDir, loadLib 
   }
 
   office.bus.on('event', e => {
+    // Laporan mingguan automatik: hantar hasilnya kepada pemilik.
+    if (e.type === 'task' && e.status === 'queued' && /^\[MOD: LAPORAN\]/.test(e.instruction || '') && !replyTo.has(e.taskId)) {
+      const owner = loadWaSettings(store).owner;
+      if (owner) replyTo.set(e.taskId, `${owner}@s.whatsapp.net`);
+    }
     // Keputusan auto-post: maklumkan pemilik.
     if (e.type === 'post' && ['dipost', 'gagal', 'terlepas', 'amaran'].includes(e.status)) {
       const owner = loadWaSettings(store).owner;

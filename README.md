@@ -253,6 +253,12 @@ Token disimpan dalam pangkalan data tablet sahaja, dan PWA hanya tunjuk 4 aksara
 
 Rujukan: dokumentasi Meta untuk Instagram Content Publishing, Threads API dan Pages API. Label menu di Meta mungkin berubah.
 
+### Laporan prestasi dan draf iklan
+
+- **Insights**: setiap post yang keluar melalui auto-post dapat angka dari Meta Insights (👁 tontonan, 👤 capaian, ❤ suka, 💬 komen, 🔁 kongsi, 🔖 simpan), dipapar pada kad tugasan. Metrik reach/impressions lama Facebook sudah dibuang oleh Meta, jadi Facebook guna `post_media_view` dan `post_total_media_view_unique`.
+- **Laporan mingguan**: setiap Isnin selepas 9 pagi, kalau ada post dalam 7 hari, Marketer tulis laporan (ringkasan, terbaik, lemah, corak, 3 cadangan) dan bot hantar ke WhatsApp. Buat bila-bila: WhatsApp `haq laporan` atau butang **📊 Laporan 7 hari sekarang** dalam Tetapan Marketer.
+- **Draf iklan**: arahan `iklan <butiran>` (PWA atau WhatsApp). Writer tulis teks iklan, Marketer sediakan objektif, sasaran, bajet, penempatan, teks, tajuk, butang dan visual. Isi **Bajet dan kawasan iklan** dalam Tetapan Marketer. Kau pasang iklan sendiri di Meta Ads Manager: sistem tidak belanja wang.
+
 ## Jenis visual Editor
 
 CEO pilih satu jenis visual untuk setiap langkah Editor (medan `format`). Kalau CEO tidak pilih atau pilih jenis yang tidak sah, server teka dari kata kunci dalam tugasan dan arahan ("poster Instagram" ialah post Instagram; nama platform mengatasi perkataan poster). Kalau tiada petunjuk, tiada saiz dipaksa. Editor dapat saiz tepat dan peraturan susun atur jenis itu (zon selamat, tahap teks, format fail):

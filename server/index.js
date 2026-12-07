@@ -15,6 +15,7 @@ import { STATUSES, kindName } from './library.js';
 import { handover, expandShortcut, markWinner, upcomingEvents } from './haq.js';
 import { createMeta, loadMeta, saveMeta, publicMeta } from './meta.js';
 import { createPoster } from './poster.js';
+import { createReporter } from './insights.js';
 import { loadNames, saveName, DEFAULT_NAMES, NAME_MAX } from './names.js';
 import { loadWriter, saveWriter, WRITER_DEFAULTS, WRITER_FIELDS, WRITER_PROMPT_MAX, LANGS, EMOJIS } from './writer.js';
 import { loadEditor, saveEditor, EDITOR_DEFAULTS, EDITOR_FIELDS, EDITOR_PROMPT_MAX, GAYA } from './editor.js';
@@ -48,9 +49,14 @@ const office = createOffice({ store, runAgent });
 // Auto-post Marketer: Facebook, Instagram, Threads. Semak post yang cukup masa setiap minit.
 const meta = createMeta({ store });
 const poster = createPoster({ store, meta, emit: office.log });
-setInterval(() => poster.tick().catch(e => console.error('[post]', e.message)), 60000).unref();
+// Laporan prestasi mingguan (Isnin 9 pagi) dari Meta Insights.
+const reporter = createReporter({ store, office, meta });
+setInterval(() => {
+  poster.tick().catch(e => console.error('[post]', e.message));
+  reporter.tick().catch(e => console.error('[laporan]', e.message));
+}, 60000).unref();
 // Sesi WhatsApp disimpan sebelah pangkalan data (server/data/), jadi `office.sh update` tidak memadamnya.
-const wa = createWhatsApp({ office, store, poster, authDir: join(dirname(DB_FILE), 'whatsapp-auth') });
+const wa = createWhatsApp({ office, store, poster, reporter, authDir: join(dirname(DB_FILE), 'whatsapp-auth') });
 wa.start();
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -172,7 +178,7 @@ const server = createServer(async (req, res) => {
       if (req.method === 'GET' && url.pathname === '/api/events') return json(res, 200, { events: store.events(60) });
       if (req.method === 'POST' && url.pathname === '/api/tasks') {
         const { instruction, parentId } = await body(req);
-        return json(res, 201, { task: office.submit(expandShortcut(instruction), { parentId: parentId ?? null }) });
+        return json(res, 201, { task: office.submit(expandShortcut(instruction, loadMarketer(store)), { parentId: parentId ?? null }) });
       }
       // Sambungan Meta (token tidak dihantar penuh) dan jadual post.
       if (req.method === 'GET' && url.pathname === '/api/meta') return json(res, 200, publicMeta(loadMeta(store)));
@@ -186,6 +192,10 @@ const server = createServer(async (req, res) => {
         catch (e) { return json(res, 400, { error: e.message }); }
       }
       if (req.method === 'GET' && url.pathname === '/api/posts') return json(res, 200, { upcoming: store.posts.upcoming(50) });
+      if (req.method === 'POST' && url.pathname === '/api/report') {
+        try { const t = await reporter.report({ force: true }); return json(res, 200, { taskId: t?.id ?? null }); }
+        catch (e) { return json(res, 400, { error: e.message }); }
+      }
       const sc = url.pathname.match(/^\/api\/tasks\/(\d+)\/schedule$/);
       if (req.method === 'POST' && sc) {
         const b = await body(req);
@@ -233,7 +243,7 @@ const server = createServer(async (req, res) => {
 // Lampirkan fail yang disebut dalam hasil setiap langkah (hanya yang wujud dalam workspace OpenClaw).
 function withFiles(t) {
   return { ...t, ab: store.ab.forTask(t.id).map(r => ({ platform: r.platform, win: r.win })),
-    posts: store.posts.forTask(t.id).map(p => ({ id: p.id, platform: p.platform, status: p.status, at: p.at, permalink: p.permalink, error: p.error })), steps: t.steps.map(s => ({
+    posts: store.posts.forTask(t.id).map(p => ({ id: p.id, platform: p.platform, status: p.status, at: p.at, permalink: p.permalink, error: p.error, insights: p.insights })), steps: t.steps.map(s => ({
     ...s,
     files: s.output ? extractFiles(s.output) : [],
     // Hasil Writer dipecah ikut bahagian (formats.js) supaya PWA boleh beri butang salin setiap bahagian.
