@@ -38,6 +38,9 @@ const office = createOffice({ store, runAgent });
 {
   const t = installTools();
   console.log(t.ok ? `Alat video Editor ${t.updated ? 'dipasang' : 'sedia'}: ${t.path}` : `Alat video Editor tidak dipasang: ${t.reason}`);
+  // Marketer guna alat yang sama untuk ubah saiz visual ikut platform.
+  const m = installTools({ ws: 'workspace-marketer' });
+  console.log(m.ok ? `Alat saiz platform Marketer ${m.updated ? 'dipasang' : 'sedia'}: ${m.path}` : `Alat saiz platform Marketer tidak dipasang: ${m.reason}`);
 }
 // Sesi WhatsApp disimpan sebelah pangkalan data (server/data/), jadi `office.sh update` tidak memadamnya.
 const wa = createWhatsApp({ office, store, authDir: join(dirname(DB_FILE), 'whatsapp-auth') });

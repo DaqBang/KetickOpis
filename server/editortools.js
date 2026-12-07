@@ -9,13 +9,14 @@ import { VISUALS } from './visuals.js';
 const SRC = join(dirname(fileURLToPath(import.meta.url)), 'tools', 'hanan-video.mjs');
 // Dibaca setiap kali dipanggil supaya ujian boleh tukar OPENCLAW_HOME.
 const ocHome = () => process.env.OPENCLAW_HOME || join(homedir(), '.openclaw');
-export const toolPath = (oc = ocHome()) => join(oc, 'workspace-editor', 'tools', 'hanan-video.mjs');
+export const toolPath = (oc = ocHome(), ws = 'workspace-editor') => join(oc, ws, 'tools', 'hanan-video.mjs');
 
 // Salin alat kalau workspace Editor wujud. Versi terkini sentiasa dipasang selepas `office.sh update` dan restart.
-export function installTools({ oc = ocHome(), src = SRC } = {}) {
-  if (!existsSync(join(oc, 'workspace-editor'))) return { ok: false, reason: 'Workspace Editor belum wujud' };
+// `ws`: workspace agent. Marketer juga dapat alat ini untuk ubah saiz visual ikut platform.
+export function installTools({ oc = ocHome(), src = SRC, ws = 'workspace-editor' } = {}) {
+  if (!existsSync(join(oc, ws))) return { ok: false, reason: `${ws} belum wujud` };
   try {
-    const dest = toolPath(oc);
+    const dest = toolPath(oc, ws);
     mkdirSync(dirname(dest), { recursive: true });
     const same = existsSync(dest) && readFileSync(dest).equals(readFileSync(src));
     if (!same) copyFileSync(src, dest);
@@ -44,4 +45,16 @@ export function toolsBlock(oc = ocHome()) {
 - ${n} slideshow <gambar1> <gambar2> ... [--sec 3] [--fade 0.6] [--size 1080x1920] [--music fail]
 Tambah --out <laluan> kalau mahu nama fail tertentu. Baris "HASIL: <laluan>" pada hujung output ialah fail siap: tulis laluan itu dalam balasan.
 Kalau alat beri RALAT, baca mesejnya dan betulkan input. Guna ffmpeg terus hanya kalau alat tidak menyokong kerja itu.`;
+}
+
+// Marketer: ubah saiz visual pilihan kepada saiz setiap platform aktif, sebelum tulis pakej.
+// `keys`: platform aktif Tetapan Marketer (fb, ig, tiktok, wa_status).
+export function marketerToolsBlock(keys = [], oc = ocHome()) {
+  const p = toolPath(oc, 'workspace-marketer');
+  if (!existsSync(p) || !keys.length) return '';
+  return `\n\nSaiz visual ikut platform: kalau ada fail GAMBAR (png, jpg, webp) dari Editor, jalankan arahan ini SEKALI untuk gambar yang dipilih:
+node ${p} platform <laluan gambar> ${keys.join(' ')}
+Setiap platform dapat fail sendiri (baris "PLATFORM <nama>" diikuti "HASIL: <laluan>"). Dalam setiap pakej, tulis laluan fail platform itu pada baris VISUAL.
+Gambar asal kekal di tengah tanpa dipotong, dengan latar kabur. Kalau alat beri RALAT, guna gambar asal pada VISUAL dan tulis sebabnya dalam NOTA.
+Video tidak diubah saiz: guna fail video asal.`;
 }
