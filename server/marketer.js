@@ -5,6 +5,14 @@
 export const MARKETER_PROMPT_MAX = 6000;
 export const MAX_SEMINGGU = 21;
 
+// Tarikh kempen bermusim yang berubah setiap tahun (satu baris: "YYYY-MM-DD Nama").
+// Tarikh kelepasan am 2027 (Jabatan Perdana Menteri). Tanda * = bergantung pada anak bulan.
+export const DEFAULT_KEMPEN = `2027-02-06 Tahun Baru Cina
+2027-03-10 Hari Raya Aidilfitri *
+2027-05-17 Hari Raya Haji *
+2027-10-28 Deepavali *`;
+const KEMPEN_LINE = /^\d{4}-\d{2}-\d{2}\s+\S/;
+
 export const DEFAULT_MARKETER_PROMPT = `Kau Marketer Ai Office untuk syarikat pemilik.
 Tugas kau: ambil teks dari Writer dan visual dari Editor, kemudian sediakan pakej post siap guna untuk setiap platform.
 Sesuaikan caption ikut platform: panjang, nada, emoji dan hashtag. Jangan ubah maksud, harga, tawaran atau nombor hubungi.
@@ -27,6 +35,7 @@ export const MARKETER_FIELDS = [
   { key: 'hashtag', label: 'Bank hashtag', max: 800 },
   { key: 'cta', label: 'Bank CTA', max: 600 },
   { key: 'elak', label: 'Elakkan', max: 500 },
+  { key: 'kempen', label: 'Tarikh kempen', max: 1500 },
 ];
 
 export const MARKETER_DEFAULTS = {
@@ -41,6 +50,9 @@ export const MARKETER_DEFAULTS = {
   hashtag: '',
   cta: '',
   elak: '',
+  kempen: DEFAULT_KEMPEN,
+  // A/B: dua versi (A dan B) bagi setiap platform; pemilik tanda pemenang.
+  ab: false,
 };
 
 const str = v => (typeof v === 'string' ? v : '');
@@ -54,6 +66,7 @@ export function loadMarketer(store) {
   if (Number.isInteger(s.seminggu) && s.seminggu >= 0 && s.seminggu <= MAX_SEMINGGU) m.seminggu = s.seminggu;
   if (typeof s.ingat === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s.ingat)) m.ingat = s.ingat;
   for (const f of MARKETER_FIELDS) if (typeof s[f.key] === 'string') m[f.key] = s[f.key];
+  if (typeof s.ab === 'boolean') m.ab = s.ab;
   return m;
 }
 
@@ -75,6 +88,9 @@ export function saveMarketer(store, input) {
     if (v.length > f.max) throw new Error(`${f.label}: terlalu panjang (had ${f.max} aksara)`);
     m[f.key] = v.trim();
   }
+  const bad = m.kempen.split(/\r?\n/).map((l, i) => [i + 1, l.trim()]).filter(([, l]) => l && !KEMPEN_LINE.test(l)).map(([n]) => n);
+  if (bad.length) throw new Error(`Tarikh kempen: baris ${bad.join(', ')} mesti "YYYY-MM-DD Nama"`);
+  m.ab = input.ab === true;
   store.setSetting('marketer', m);
   return loadMarketer(store);
 }
@@ -95,9 +111,13 @@ export function marketerBlock(m = MARKETER_DEFAULTS) {
 }
 
 // Format pakej post. Server pecah hasil ikut penanda ini supaya PWA beri butang salin setiap platform.
-export function packageBlock() {
-  return `\n\nHasilkan PAKEJ POST untuk setiap platform. Ikut bentuk ini tepat, satu pakej bagi setiap platform:
-=== PAKEJ: <nama platform> ===
+export function packageBlock(ab = false) {
+  const head = ab
+    ? `Hasilkan DUA pakej (A dan B) bagi setiap platform. A dan B berbeza pada ayat pembuka dan CTA sahaja; maklumat, tawaran dan visual sama. Ikut bentuk ini tepat:
+=== PAKEJ: <nama platform> (A) ===`
+    : `Hasilkan PAKEJ POST untuk setiap platform. Ikut bentuk ini tepat, satu pakej bagi setiap platform:
+=== PAKEJ: <nama platform> ===`;
+  return `\n\n${head}
 MASA: <hari dan masa cadangan post>
 VISUAL: <laluan penuh fail visual (dari Editor atau gambar pemilik; beberapa fail dipisah koma), atau "tiada">
 CAPTION:
@@ -105,7 +125,7 @@ CAPTION:
 HASHTAG:
 <hashtag dipisah dengan ruang, atau "tiada">
 Jangan tulis apa-apa sebelum pakej pertama. Selepas pakej terakhir boleh tulis satu baris "NOTA:" untuk pemilik kalau perlu.
-Haq belum boleh post sendiri: pemilik akan salin pakej ini dan post dengan tangan.`;
+Haq belum boleh post sendiri: pemilik akan salin pakej ini dan post dengan tangan.${ab ? '\nUlang bentuk yang sama untuk (B) selepas (A) bagi setiap platform.' : ''}`;
 }
 
 const NAME_KEY = Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [v.name.toLowerCase(), k]));
@@ -117,7 +137,9 @@ export function parsePackages(output) {
   const chunks = output.split(/^===\s*PAKEJ\s*:\s*(.+?)\s*===\s*$/im);
   const sections = [];
   for (let i = 1; i < chunks.length; i += 2) {
-    const platform = chunks[i].trim();
+    const head = chunks[i].trim();
+    const abm = head.match(/^(.*?)\s*\(([ab])\)$/i);
+    const platform = abm ? abm[1].trim() : head;
     let body = chunks[i + 1] || '';
     body = body.split(/^NOTA\s*:/im)[0];
     const one = re => (body.match(re)?.[1] || '').trim();
@@ -128,8 +150,10 @@ export function parsePackages(output) {
     if (/^tiada\.?$/i.test(tags)) tags = '';
     if (!caption) continue;
     sections.push({
-      label: masa ? `${platform} · ${masa}` : platform,
+      label: (abm ? `${platform} ${abm[2].toUpperCase()}` : platform) + (masa ? ` · ${masa}` : ''),
       platform: NAME_KEY[platform.toLowerCase()] || null,
+      platformName: platform,
+      ab: abm ? abm[2].toUpperCase() : null,
       masa: masa || null,
       visual: visual && !/^tiada\.?$/i.test(visual) ? visual : null,
       text: tags ? `${caption}\n\n${tags}` : caption,

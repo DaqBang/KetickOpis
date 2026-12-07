@@ -214,6 +214,19 @@ Arahan WhatsApp:
 | `haq minggu` | Writer rancang kalendar 7 hari mulai esok ikut tema, platform dan sasaran post seminggu; elak topik yang baru dipost |
 | `dah post 15` | Tanda #15 sudah dipost (boleh beberapa nombor: `dah post 15 16`) |
 
+### Kempen, A/B dan pesaing
+
+- **Kempen bermusim**: Tahun Baru, Merdeka, Hari Malaysia, 11.11, 12.12, Krismas dan gaji hujung bulan (25 hb) dikira sendiri. Perayaan yang tarikhnya berubah disimpan dalam Tetapan Marketer > Tarikh kempen (satu baris `YYYY-MM-DD Nama`, diisi dengan tarikh 2027; `*` = anggaran anak bulan). Writer kalendar dan Marketer dapat senarai acara 45 hari sebagai sudut post. Peringatan harian beri tahu acara besar dalam 14 hari.
+- **A/B**: hidupkan "Versi A/B" dalam Tetapan Marketer. Setiap platform dapat pakej A dan B (ayat pembuka dan CTA berbeza). Tekan **🏆 A menang** atau **B menang** pada kad tugasan (atau WhatsApp `menang 12 A`, `menang 12 fb B`). Marketer terima 5 keputusan terkini dan ikut gaya yang menang.
+- **Pesaing**: arahan `pesaing <tampal post pesaing>` (PWA atau WhatsApp), atau hantar screenshot dengan kapsyen `pesaing`. Marketer ringkas tawaran dan sudut mereka dalam NOTA, kemudian sediakan pakej post balasan tanpa sebut nama pesaing atau reka harga.
+
+| Arahan WhatsApp | Fungsi |
+|---|---|
+| `haq kempen` | Senarai acara 60 hari akan datang |
+| `haq kempen raya` | Writer rancang kempen 2 minggu sebelum acara, masuk ke Kalendar (tawaran yang tiada ditulis `[TAWARAN]`) |
+| `menang 12 A` | Tanda versi A menang untuk semua platform dalam tugasan #12 |
+| `pesaing <teks>` | Analisis post pesaing dan cadang balasan |
+
 ## Jenis visual Editor
 
 CEO pilih satu jenis visual untuk setiap langkah Editor (medan `format`). Kalau CEO tidak pilih atau pilih jenis yang tidak sah, server teka dari kata kunci dalam tugasan dan arahan ("poster Instagram" ialah post Instagram; nama platform mengatasi perkataan poster). Kalau tiada petunjuk, tiada saiz dipaksa. Editor dapat saiz tepat dan peraturan susun atur jenis itu (zon selamat, tahap teks, format fail):

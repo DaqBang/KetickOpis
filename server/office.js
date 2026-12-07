@@ -1,3 +1,4 @@
+import { upcomingEvents } from './haq.js';
 import { EventEmitter } from 'node:events';
 import { AGENTS, WORKERS, ceoPrompt, workerPrompt, reviewPrompt, redoPrompt, fallbackPlan } from './agents.js';
 import { pickJsonObject } from './openclaw.js';
@@ -130,7 +131,9 @@ export function createOffice({ store, runAgent: callAgent, retryDelays = [15000,
         // Writer: contoh tulisan berbintang dari Pustaka untuk jenis yang sama, dan tarikh hari ini untuk kalendar.
         // Marketer: post terkini dari log supaya tidak berulang.
         const extra = s.agent === 'writer' ? { examples: store.lib.examples(s.format, 2).map(x => x.text), today: today() }
-          : s.agent === 'marketer' ? { recent: store.lib.recentPosted(8) } : {};
+          : s.agent === 'marketer' ? { recent: store.lib.recentPosted(8), abResults: store.ab.recent(5) } : {};
+        // Acara akan datang (kempen bermusim) sebagai sudut post.
+        if (s.agent === 'marketer' || (s.agent === 'writer' && s.format === 'kalendar')) extra.events = upcomingEvents(settings.marketer.kempen);
         const afterCalendar = input?.agent === 'writer' && input.format === 'kalendar';
         const out = await runStep(id, ++seq, s.agent, task, workerPrompt({ ...s, task, ...extra, writer: writerFor(plan, i), afterCalendar }, instruction, input, settings, ctx?.latest[stepKey(s)] ?? (s.agent === 'writer' ? undefined : ctx?.latest[s.agent])), input?.agent || 'ceo', sk, s.format);
         // Writer atau Editor beri beberapa versi: berhenti dan tunggu pemilik pilih satu.

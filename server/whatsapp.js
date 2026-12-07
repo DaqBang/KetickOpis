@@ -10,7 +10,7 @@ import { structure, stepKey, keyName } from './formats.js';
 import { kindName } from './library.js';
 import { loadNames } from './names.js';
 import { loadMarketer } from './marketer.js';
-import { handover, weekInstruction, parseDahPost, reminderDue, reminderText, nowKL, RECENT_POSTS } from './haq.js';
+import { handover, weekInstruction, parseDahPost, reminderDue, reminderText, nowKL, RECENT_POSTS, upcomingEvents, findEvent, eventKey, campaignInstruction, eventNudge, parseMenang, markWinner, expandShortcut } from './haq.js';
 import { addDays, today } from './library.js';
 
 export const DEFAULT_WA = { enabled: false, owner: '' };
@@ -76,7 +76,7 @@ export function withImages(text, paths) {
 }
 
 const clip = (t, n) => (t.length > n ? t.slice(0, n) + '\n[...]' : t);
-const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer atau Editor (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari, *pustaka visual* untuk poster dan video)\n*kalendar*: post 7 hari akan datang\n*haq hari*: pakej post untuk draf hari ini\n*haq minggu*: rancang kalendar 7 hari mulai esok\n*dah post 15*: tanda draf #15 sudah dipost\n*projek butiran*: hantar gambar kerja pasang dulu, kemudian contoh *projek Taman Melati, 4 kamera Tiandy* untuk post projek siap\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
+const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer atau Editor (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari, *pustaka visual* untuk poster dan video)\n*kalendar*: post 7 hari akan datang\n*haq hari*: pakej post untuk draf hari ini\n*haq minggu*: rancang kalendar 7 hari mulai esok\n*dah post 15*: tanda draf #15 sudah dipost\n*haq kempen*: acara 60 hari akan datang (*haq kempen raya* untuk rancang kempen)\n*menang 12 A*: versi A/B yang menang dalam tugasan #12\n*pesaing teks*: analisis post pesaing (tampal teks atau hantar gambar)\n*projek butiran*: hantar gambar kerja pasang dulu, kemudian contoh *projek Taman Melati, 4 kamera Tiandy* untuk post projek siap\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
 const DECIDE_RE = /^(lulus|tolak)\b\s*#?(\d+)?\s*([\s\S]*)$/i;
 
 export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLib, log = console, fileOpts, inbox = inboxDir, albumWait = ALBUM_WAIT_MS, clock = () => new Date(), tickMs = 60000 }) {
@@ -285,6 +285,24 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
       replyTo.set(r.task.id, jid);
       return remember(await send(jid, { text: `📦 ${loadNames(store).marketer || 'Marketer'} sediakan pakej untuk ${r.items.map(i => '#' + i.id).join(', ')} (tugasan #${r.task.id}).${items.length > r.items.length ? ` Baki ${items.length - r.items.length} draf: hantar *haq hari* sekali lagi selepas ini.` : ''}` }), r.task.id);
     }
+    const kp = text.match(/^haq\s+kempen(?:\s+([\s\S]+))?$/i);
+    if (kp) {
+      const m = loadMarketer(store);
+      const events = upcomingEvents(m.kempen, undefined, 60).filter(e => !e.kecil);
+      if (!kp[1]) return send(jid, { text: events.length ? '📅 *Acara 60 hari akan datang*\n' + events.map(e => `• ${e.tarikh} ${e.nama}`).join('\n') + '\n\nBalas *haq kempen <nama>*, contoh *haq kempen ' + eventKey(events[0].nama) + '*.\n_Tarikh bertanda * bergantung pada anak bulan. Ubah senarai di Tetapan Marketer._' : 'Tiada acara dalam 60 hari. Tambah tarikh di Tetapan Marketer > Tarikh kempen.' });
+      const ev = findEvent(upcomingEvents(m.kempen, undefined, 120), kp[1]);
+      if (!ev) return send(jid, { text: `Tiada acara "${clip(kp[1], 40)}" dalam 120 hari. Balas *haq kempen* untuk senarai.` });
+      const t = office.submit(campaignInstruction(ev, m));
+      replyTo.set(t.id, jid);
+      return remember(await send(jid, { text: `📅 Kempen ${ev.nama} (${ev.tarikh}) sedang dirancang (tugasan #${t.id}). Draf masuk ke Kalendar.` }), t.id);
+    }
+    const mn = parseMenang(text);
+    if (mn) {
+      try {
+        const names = markWinner(store, mn.taskId, mn.winner, mn.platform);
+        return send(jid, { text: `🏆 Versi ${mn.winner} menang untuk ${names.join(', ')} (tugasan #${mn.taskId}). ${loadNames(store).marketer || 'Marketer'} ikut gaya ini selepas ini.` });
+      } catch (e) { return send(jid, { text: e.message }); }
+    }
     if (/^haq\s+minggu$/i.test(text)) {
       const t = office.submit(weekInstruction(loadMarketer(store), store.lib.recentPosted(RECENT_POSTS)));
       replyTo.set(t.id, jid);
@@ -305,6 +323,8 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
       const busy = office.agents().filter(a => a.status === 'working');
       return send(jid, { text: busy.length ? busy.map(a => `• ${loadNames(store)[a.id] || a.name}: ${a.detail || 'bekerja'}`).join('\n') + `\n\nDalam barisan: ${office.queued()}` : 'Semua agent lapang. Tiada tugasan berjalan.' });
     }
+    if (/^pesaing\b[:\s]*$/i.test(text) && !freshImages().length) return send(jid, { text: 'Tampal post pesaing selepas *pesaing*, atau hantar screenshot dengan kapsyen *pesaing*.' });
+    text = expandShortcut(text);
     const pj = text.match(/^projek\b\s*([\s\S]*)$/i);
     if (pj) {
       if (!freshImages().length) return send(jid, { text: 'Hantar gambar kerja pasang dulu (boleh beberapa), kemudian *projek butiran*, contoh *projek Taman Melati, 4 kamera Tiandy*.' });
@@ -332,8 +352,9 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     if (!owner || !reminderDue(m.ingat, store.getSetting('haq_ingat'), now)) return false;
     store.setSetting('haq_ingat', now.date); // tanda dulu supaya tidak berulang walaupun gagal hantar
     const items = store.lib.upcoming(1, now.date).filter(it => it.agent === 'writer');
-    if (!items.length) return false;
-    await send(owner + '@s.whatsapp.net', { text: reminderText(items, loadNames(store).marketer) });
+    const nudge = eventNudge(upcomingEvents(m.kempen, now.date, 14), now.date);
+    if (!items.length && !nudge) return false;
+    await send(owner + '@s.whatsapp.net', { text: items.length ? reminderText(items, loadNames(store).marketer, nudge) : nudge.trim() });
     return true;
   }
 
