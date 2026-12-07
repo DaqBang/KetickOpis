@@ -26,6 +26,9 @@ export function migrateLibrary(db) {
   if (!cols.includes('agent')) db.exec("ALTER TABLE library ADD COLUMN agent TEXT NOT NULL DEFAULT 'writer'");
   // Fail visual (JSON: senarai laluan) yang dipasang pada draf Writer oleh Editor.
   if (!cols.includes('media')) db.exec('ALTER TABLE library ADD COLUMN media TEXT');
+  // Log post: bila pemilik tanda "dipost". Tugasan Marketer yang sediakan pakej untuk draf ini.
+  if (!cols.includes('posted_at')) db.exec('ALTER TABLE library ADD COLUMN posted_at TEXT');
+  if (!cols.includes('haq_task')) db.exec('ALTER TABLE library ADD COLUMN haq_task INTEGER');
 }
 
 // Nama jenis (tulisan atau visual) untuk paparan.
@@ -56,6 +59,8 @@ export function makeLibrary(db) {
     del: db.prepare('DELETE FROM library WHERE id=?'),
     examples: db.prepare("SELECT * FROM library WHERE starred=1 AND agent='writer' AND format=? ORDER BY id DESC LIMIT ?"),
     upcoming: db.prepare("SELECT * FROM library WHERE tarikh BETWEEN ? AND ? AND status='draf' ORDER BY tarikh, id"),
+    recent: db.prepare("SELECT * FROM library WHERE status='dipost' AND posted_at IS NOT NULL ORDER BY posted_at DESC, id DESC LIMIT ?"),
+    setHaq: db.prepare('UPDATE library SET haq_task=? WHERE id=?'),
   };
 
   function add({ taskId = null, format = null, platform = null, tarikh = null, visual = null, text, agent = 'writer' }) {
@@ -106,6 +111,9 @@ export function makeLibrary(db) {
     if (input.status !== undefined) {
       if (!STATUSES.includes(input.status)) throw new Error('Status tidak sah');
       set.status = input.status;
+      // Log post: masa pertama ditanda dipost. Kembali ke draf: log dibuang.
+      if (input.status === 'dipost' && it.status !== 'dipost') set.posted_at = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      if (input.status === 'draf') set.posted_at = null;
     }
     if (input.starred !== undefined) set.starred = input.starred ? 1 : 0;
     if (input.text !== undefined) {
@@ -163,6 +171,8 @@ export function makeLibrary(db) {
     get: id => shape(q.get.get(Number(id))) || null,
     examples: (format, n = 2) => (format ? q.examples.all(format, n) : []),
     upcoming: (days = 7, from = today()) => q.upcoming.all(from, addDays(from, days - 1)).map(shape),
+    recentPosted: (n = 8) => q.recent.all(Math.min(Number(n) || 8, 50)).map(shape),
+    setHaqTask: (ids, taskId) => { for (const id of ids) q.setHaq.run(taskId, Number(id)); },
   };
 }
 

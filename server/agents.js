@@ -3,6 +3,7 @@ import { writerBlock, checkWriting, variantBlock } from './writer.js';
 import { formatBlock, formatList, structure, keyName } from './formats.js';
 import { editorBlock, editorVariants, editorVariantBlock } from './editor.js';
 import { marketerBlock, packageBlock } from './marketer.js';
+import { recentBlock } from './haq.js';
 import { visualBlock, visualList, VISUALS } from './visuals.js';
 const VISUALS_IMG = step => VISUALS[step.format]?.kind !== 'video';
 import { toolsBlock, wantsTools, marketerToolsBlock } from './editortools.js';
@@ -29,7 +30,8 @@ function companyBlock(settings) {
 // `settings` datang dari Tetapan CEO (settings.js). Bahagian format JSON di bawah tetap, tidak boleh diedit.
 const clipC = (t, n) => (t.length > n ? t.slice(0, n) + '\n[... dipotong]' : t);
 // Gambar yang pemilik hantar melalui WhatsApp dilampirkan pada arahan (whatsapp.js withImages).
-const OWNER_IMAGES = /^Gambar dari pemilik \(\d+\):$/m;
+// Draf pustaka dengan visual terpasang (library.js refsBlock) juga perlu saiz ikut platform.
+const OWNER_IMAGES = /^(Gambar dari pemilik \(\d+\):|Visual terpasang pada draf ini:)/m;
 const NAMES = { writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster' };
 
 // Konteks bila arahan ialah susulan kepada tugasan terdahulu.
@@ -86,7 +88,7 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
     if (editorVariants(step, e)) p += editorVariantBlock(e.variasi);
     if (VISUALS_IMG(step)) p += '\n\nDi hujung balasan, tulis satu baris "SEMAKAN:" yang jujur: saiz sepadan atau tidak, teks cukup besar, logo dan teks tetap ada atau tiada, nombor hubungi sama tepat dengan arahan. Kalau ada yang tidak dapat dibuat, tulis apa dan kenapa. Jangan tulis ok kalau tidak pasti.';
   }
-  if (step.agent === 'marketer') p += packageBlock();
+  if (step.agent === 'marketer') p += packageBlock() + recentBlock(step.recent);
   // Visual dari Editor, atau gambar pemilik dalam arahan (WhatsApp): Marketer ubah saiz ikut setiap platform aktif.
   if (step.agent === 'marketer' && (previous?.agent === 'editor' || OWNER_IMAGES.test(instruction))) p += marketerToolsBlock((settings?.marketer || DEFAULTS.marketer).platforms);
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;

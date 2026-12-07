@@ -12,6 +12,7 @@ import { loadSettings, saveSettings, DEFAULTS, COMPANY_FIELDS, PROMPT_MAX } from
 import { createWhatsApp, saveWaSettings } from './whatsapp.js';
 import { structure, FORMATS } from './formats.js';
 import { STATUSES, kindName } from './library.js';
+import { handover } from './haq.js';
 import { loadNames, saveName, DEFAULT_NAMES, NAME_MAX } from './names.js';
 import { loadWriter, saveWriter, WRITER_DEFAULTS, WRITER_FIELDS, WRITER_PROMPT_MAX, LANGS, EMOJIS } from './writer.js';
 import { loadEditor, saveEditor, EDITOR_DEFAULTS, EDITOR_FIELDS, EDITOR_PROMPT_MAX, GAYA } from './editor.js';
@@ -138,6 +139,12 @@ const server = createServer(async (req, res) => {
       const lb = url.pathname.match(/^\/api\/library\/(\d+)$/);
       if (lb && req.method === 'PATCH') {
         try { return json(res, 200, { item: store.lib.update(Number(lb[1]), await body(req, 40000)) }); }
+        catch (e) { return json(res, e.code === 404 ? 404 : 400, { error: e.message }); }
+      }
+      // Serah draf kepada Marketer (Haq): tugasan baharu untuk sediakan pakej post.
+      const lh = url.pathname.match(/^\/api\/library\/(\d+)\/haq$/);
+      if (lh && req.method === 'POST') {
+        try { const r = handover({ store, office }, [Number(lh[1])]); return json(res, 200, { taskId: r.task.id, item: store.lib.get(Number(lh[1])) }); }
         catch (e) { return json(res, e.code === 404 ? 404 : 400, { error: e.message }); }
       }
       if (lb && req.method === 'DELETE') {

@@ -445,6 +445,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
         <p class="hint">Marketer sediakan pakej post siap guna (caption, hashtag, visual, masa) untuk setiap platform aktif. Belum auto-post: kau salin dan post sendiri.</p>
         <div class="fld" role="group" aria-labelledby="mkPlatL"><b id="mkPlatL">Platform aktif</b><div id="mkPlat"></div></div>
         <div class="fld"><label for="mkSem">Post seminggu</label><input id="mkSem" type="number" min="0" max="21" inputmode="numeric"><span class="hint">Sasaran untuk pelan mingguan. 0 = tiada sasaran.</span></div>
+        <div class="fld"><label for="mkIngat">Jam peringatan WhatsApp</label><input id="mkIngat" type="time"><span class="hint">Setiap hari pada jam ini, bot hantar senarai draf Kalendar hari ini. Kosong = tiada peringatan.</span></div>
         <div class="fld"><label for="mk-waktu">Waktu post</label><input id="mk-waktu" data-m="waktu" maxlength="300" placeholder="Cth: Isnin-Jumaat 8.30 malam, Sabtu 11 pagi"></div>
         <div class="fld"><label for="mk-tema">Tema mingguan</label><textarea id="mk-tema" data-m="tema" maxlength="800" rows="3" placeholder="Cth: Isnin tip keselamatan, Rabu projek siap pasang, Jumaat promo, Ahad testimoni"></textarea></div>
       </fieldset>
@@ -1143,7 +1144,7 @@ async function openMarketer() {
     $('mkPlat').innerHTML = Object.entries(j.platforms).map(([id, p]) => `<label class="chk"><input type="checkbox" data-plat="${id}" ${k.platforms.includes(id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('');
     $('mkRules').innerHTML = Object.values(j.platforms).map(p => `<b>${esc(p.name)}</b>: ${esc(p.rule)}`).join('<br>');
     for (const el of $('mkForm').querySelectorAll('[data-m]')) el.value = k[el.dataset.m] || '';
-    $('mkSem').value = k.seminggu; $('mkSem').max = j.maxSeminggu || 21;
+    $('mkSem').value = k.seminggu; $('mkSem').max = j.maxSeminggu || 21; $('mkIngat').value = k.ingat || '';
     $('mkPrompt').value = k.prompt;
     mkCount(); mkDirty = false; m.textContent = '';
   } catch (err) {
@@ -1167,7 +1168,7 @@ $('mkReset').addEventListener('click', () => {
 });
 $('mkForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const body = { prompt: $('mkPrompt').value, seminggu: Number($('mkSem').value || 0),
+  const body = { prompt: $('mkPrompt').value, seminggu: Number($('mkSem').value || 0), ingat: $('mkIngat').value,
     platforms: [...$('mkPlat').querySelectorAll('[data-plat]:checked')].map(x => x.dataset.plat) };
   for (const el of $('mkForm').querySelectorAll('[data-m]')) body[el.dataset.m] = el.value;
   $('mkSave').disabled = true; $('mkMsg').textContent = 'Menyimpan…'; $('mkMsg').classList.remove('bad');
@@ -1186,12 +1187,13 @@ const dayName = d => { const x = new Date(d + 'T00:00:00Z'); return `${DAYS[x.ge
 function libItemHtml(it) {
   const cal = libTab === 'cal';
   return `<div class="li${cal && it.tarikh < todayKL() ? ' past' : ''}" data-lib="${it.id}">
-    <div class="lh"><span><b>#${it.id}</b> · ${esc(it.kind || libFmt[it.format] || 'Tulisan')}${it.platform ? ' · ' + esc(it.platform) : ''}${!cal && it.tarikh ? ' · ' + esc(it.tarikh) : ''}${it.status === 'dipost' ? ' · ✓ dipost' : ''}</span>
+    <div class="lh"><span><b>#${it.id}</b> · ${esc(it.kind || libFmt[it.format] || 'Tulisan')}${it.platform ? ' · ' + esc(it.platform) : ''}${!cal && it.tarikh ? ' · ' + esc(it.tarikh) : ''}${it.status === 'dipost' ? ' · ✓ dipost' + (it.posted_at ? ' ' + esc(it.posted_at.slice(0, 10)) : '') : ''}${it.haq_task ? ` · 📦 tugasan #${it.haq_task}` : ''}</span>
       <button type="button" class="star" data-lstar aria-pressed="${it.starred ? 'true' : 'false'}" aria-label="Tulisan pilihan">${it.starred ? '★' : '☆'}</button></div>
     ${filesHtml(it.files)}
     <pre class="out">${esc(it.text)}</pre>
     ${it.visual ? `<p class="vis">🎨 Visual: ${esc(it.visual)}</p>` : ''}
     <div class="la"><button type="button" class="cp" data-lcopy>Salin</button><button type="button" class="cp" data-luse>Guna semula</button>
+      ${it.agent !== 'editor' && it.status !== 'dipost' && (it.format === 'kalendar' || it.tarikh) ? `<button type="button" class="cp" data-lhaq>📦 ${it.haq_task ? 'Serah semula' : 'Serah kepada'} ${esc(NAME.marketer)}</button>` : ''}
       ${it.format === 'kalendar' || it.tarikh ? `<input type="date" data-ldate value="${esc(it.tarikh || '')}" aria-label="Tarikh post"><select data-lstat aria-label="Status">${['draf', 'dipost'].map(x => `<option ${x === it.status ? 'selected' : ''}>${x}</option>`).join('')}</select>` : ''}
       <button type="button" class="cp" data-ldel>Padam</button></div></div>`;
 }
@@ -1239,6 +1241,11 @@ $('libList').addEventListener('click', async e => {
     if (e.target.closest('[data-lcopy]')) { const b = e.target.closest('[data-lcopy]'); await navigator.clipboard.writeText(it.text); b.textContent = 'Disalin'; setTimeout(() => (b.textContent = 'Salin'), 1500); }
     else if (e.target.closest('[data-lstar]')) { Object.assign(it, (await libPatch(id, { starred: !it.starred })).item); drawLib(); }
     else if (e.target.closest('[data-luse]')) { $('libDlg').close(); $('cin').value = `Guna pustaka #${id} sebagai asas: `; $('cin').focus(); $('cin').dispatchEvent(new Event('input')); }
+    else if (e.target.closest('[data-lhaq]')) {
+      if (it.haq_task && !confirm(`#${id} sudah diserah (tugasan #${it.haq_task}). Serah semula?`)) return;
+      const j = await api('/api/library/' + id + '/haq', { method: 'POST' });
+      Object.assign(it, j.item); drawLib(); msg(`📦 #${id} diserah kepada ${NAME.marketer}: tugasan #${j.taskId}.`);
+    }
     else if (e.target.closest('[data-ldel]')) { if (!confirm(`Padam #${id} dari pustaka?`)) return; await api('/api/library/' + id, { method: 'DELETE' }); libItems = libItems.filter(x => x.id !== id); drawLib(); msg(`#${id} dipadam.`); }
   } catch (err) { msg('Gagal: ' + err.message); $('libMsg').classList.add('bad'); }
 });

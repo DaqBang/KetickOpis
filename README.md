@@ -200,6 +200,20 @@ node ~/.openclaw/workspace-marketer/tools/hanan-video.mjs platform poster.png ti
 
 `--fit blur` (default), `pad` (jalur warna `--bg`) atau `cover` (penuhkan bingkai, tepi dipotong). `--out-dir` untuk folder lain. Alat dipasang ke workspace Marketer setiap kali server dihidupkan, kalau folder `~/.openclaw/workspace-marketer` wujud.
 
+### Aliran harian Marketer
+
+- **Serah kepada Marketer**: dalam Pustaka > Kalendar, setiap draf tulisan ada butang **📦 Serah kepada Haq**. Marketer sediakan pakej post dari teks draf dan visual yang terpasang (saiz ikut platform). Draf tunjuk nombor tugasan itu.
+- **Log post**: tanda draf sebagai `dipost` (pilihan status, atau WhatsApp `dah post 15`). Tarikh post disimpan, dan Marketer terima post terkini supaya ayat pembuka, sudut dan CTA tidak berulang.
+- **Jam peringatan** (Tetapan Marketer): setiap hari selepas jam itu, bot WhatsApp hantar senarai draf Kalendar hari ini, sekali sehari, hanya kalau ada draf.
+
+Arahan WhatsApp:
+
+| Arahan | Fungsi |
+|---|---|
+| `haq hari` | Serah draf hari ini (yang belum diserah, paling banyak 3) kepada Marketer |
+| `haq minggu` | Writer rancang kalendar 7 hari mulai esok ikut tema, platform dan sasaran post seminggu; elak topik yang baru dipost |
+| `dah post 15` | Tanda #15 sudah dipost (boleh beberapa nombor: `dah post 15 16`) |
+
 ## Jenis visual Editor
 
 CEO pilih satu jenis visual untuk setiap langkah Editor (medan `format`). Kalau CEO tidak pilih atau pilih jenis yang tidak sah, server teka dari kata kunci dalam tugasan dan arahan ("poster Instagram" ialah post Instagram; nama platform mengatasi perkataan poster). Kalau tiada petunjuk, tiada saiz dipaksa. Editor dapat saiz tepat dan peraturan susun atur jenis itu (zon selamat, tahap teks, format fail):
