@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openDb, makeStore } from '../db.js';
 import { createOffice } from '../office.js';
-import { loadSettings } from '../settings.js';
+import { loadSettings, saveSettings } from '../settings.js';
 import { saveMarketer, MARKETER_DEFAULTS, loadMarketer } from '../marketer.js';
 import { today, addDays } from '../library.js';
 import { workerPrompt } from '../agents.js';
@@ -158,18 +158,151 @@ test('WhatsApp: dah post, haq hari dan haq minggu', async () => {
   assert.match(last.instruction, /Rancang kalendar kandungan/);
 });
 
-test('WhatsApp: peringatan harian sekali sehari, hanya kalau ada draf', async () => {
-  let now = new Date(`${today()}T00:00:00+08:00`);
+test('WhatsApp: peringatan harian sekali sehari, hanya kalau ada draf atau acara', async () => {
+  const D = '2027-07-05'; // tiada acara besar dalam 14 hari
+  let now = new Date(`${D}T00:00:00+08:00`);
   const { store, wa, sock } = await setupWa(() => now);
   saveMarketer(store, { ...loadMarketer(store), ingat: '08:30' });
-  now = new Date(`${today()}T08:00:00+08:00`);
+  now = new Date(`${D}T08:00:00+08:00`);
   assert.equal(await wa.remindTick(), false); // belum sampai jam
-  now = new Date(`${today()}T08:31:00+08:00`);
-  assert.equal(await wa.remindTick(), false); // tiada draf hari ini
-  assert.equal(store.getSetting('haq_ingat'), today());
+  now = new Date(`${D}T08:31:00+08:00`);
+  assert.equal(await wa.remindTick(), false); // tiada draf, tiada acara
+  assert.equal(store.getSetting('haq_ingat'), D);
   store.setSetting('haq_ingat', null);
-  const a = draf(store, 'Post pagi');
+  const a = draf(store, 'Post pagi', D);
   assert.equal(await wa.remindTick(), true);
   assert.match(texts(sock).at(-1), new RegExp(`Post hari ini \\(1\\)[\\s\\S]*#${a}`));
+  assert.doesNotMatch(texts(sock).at(-1), /📅/);
   assert.equal(await wa.remindTick(), false); // sudah dihantar hari ini
+  // Acara besar dalam 14 hari: peringatan dihantar walaupun tiada draf.
+  now = new Date('2027-08-25T09:00:00+08:00');
+  assert.equal(await wa.remindTick(), true);
+  assert.match(texts(sock).at(-1), /Hari Merdeka dalam 6 hari[\s\S]*haq kempen merdeka/);
+});
+
+// ---------- Fasa C ----------
+import { upcomingEvents, parseKempen, findEvent, eventKey, campaignInstruction, eventsBlock, eventNudge, abBlock, parseMenang, markWinner, expandShortcut, abPairs } from '../haq.js';
+import { parsePackages, DEFAULT_KEMPEN, packageBlock } from '../marketer.js';
+
+test('kempen: tarikh tetap, gaji, senarai pemilik, susunan dan julat', () => {
+  const ev = upcomingEvents('2026-12-20 Promo hujung tahun\nbukan baris', '2026-12-07', 30);
+  assert.deepEqual(ev.map(e => e.nama), ['Jualan 12.12', 'Promo hujung tahun', 'Krismas', 'Gaji hujung bulan', 'Tahun Baru']);
+  assert.ok(ev.find(e => e.nama === 'Gaji hujung bulan').kecil);
+  assert.deepEqual(parseKempen(DEFAULT_KEMPEN).map(e => e.tarikh), ['2027-02-06', '2027-03-10', '2027-05-17', '2027-10-28']);
+  assert.equal(eventKey('Hari Raya Aidilfitri *'), 'aidilfitri');
+  assert.equal(eventKey('Tahun Baru Cina'), 'cina');
+  assert.equal(eventKey('Jualan 12.12'), '12.12');
+  assert.equal(findEvent(upcomingEvents(DEFAULT_KEMPEN, '2027-02-20', 30), 'raya').tarikh, '2027-03-10');
+  assert.equal(findEvent(ev, 'tiada'), null);
+});
+
+test('kempen: arahan 2 minggu sebelum, tiada reka diskaun; blok dan peringatan', () => {
+  const m = { ...MARKETER_DEFAULTS, platforms: ['fb'] };
+  const s = campaignInstruction({ tarikh: '2027-03-10', nama: 'Hari Raya Aidilfitri *' }, m, '2027-01-01');
+  assert.match(s, /dari 2027-02-24 hingga 2027-03-10/);
+  assert.match(s, /tarikh anggaran/);
+  assert.match(s, /\[TAWARAN\]/);
+  assert.match(s, /Platform: Facebook/);
+  // Tarikh mula tidak sebelum esok.
+  assert.match(campaignInstruction({ tarikh: '2026-12-12', nama: 'Jualan 12.12' }, m, '2026-12-08'), /dari 2026-12-08 hingga 2026-12-12/);
+  assert.match(eventsBlock(upcomingEvents('', '2026-12-07', 30)), /Jualan 12\.12 2026-12-12/);
+  assert.equal(eventsBlock([]), '');
+  assert.match(eventNudge(upcomingEvents('', '2026-12-07', 14), '2026-12-07'), /Jualan 12\.12 dalam 5 hari[\s\S]*haq kempen 12\.12/);
+  assert.equal(eventNudge([{ tarikh: '2026-12-25', nama: 'Gaji hujung bulan', kecil: true }], '2026-12-20'), '');
+});
+
+test('Tetapan Marketer: tarikh kempen disahkan, A/B disimpan', () => {
+  const store = fresh();
+  assert.equal(loadMarketer(store).kempen, DEFAULT_KEMPEN);
+  const m = saveMarketer(store, { ...MARKETER_DEFAULTS, ab: true, kempen: '2027-01-15 Promo' });
+  assert.equal(m.ab, true);
+  assert.equal(m.kempen, '2027-01-15 Promo');
+  assert.throws(() => saveMarketer(store, { ...MARKETER_DEFAULTS, kempen: '2027-01-15 Promo\n15 Jan Raya' }), /baris 2/);
+});
+
+const AB_OUT = `=== PAKEJ: Facebook (A) ===
+MASA: Isnin
+VISUAL: tiada
+CAPTION:
+Pembuka A
+HASHTAG:
+#a
+=== PAKEJ: Facebook (B) ===
+MASA: Isnin
+VISUAL: tiada
+CAPTION:
+Pembuka B
+HASHTAG:
+#a
+=== PAKEJ: Instagram (A) ===
+CAPTION:
+IG A
+=== PAKEJ: Instagram (B) ===
+CAPTION:
+IG B`;
+
+test('A/B: format pakej, pecahan, pasangan dan arahan menang', () => {
+  assert.match(packageBlock(true), /=== PAKEJ: <nama platform> \(A\) ===[\s\S]*\(B\)/);
+  assert.doesNotMatch(packageBlock(false), /\(A\)/);
+  const parts = parsePackages(AB_OUT);
+  assert.equal(parts.sections[0].label, 'Facebook A · Isnin');
+  assert.equal(parts.sections[1].ab, 'B');
+  assert.equal(parts.sections[0].platform, 'fb');
+  assert.deepEqual(Object.keys(abPairs(parts)), ['Facebook', 'Instagram']);
+  assert.deepEqual(parseMenang('menang 12 B'), { taskId: 12, platform: '', winner: 'B' });
+  assert.deepEqual(parseMenang('Menang #12 fb a'), { taskId: 12, platform: 'fb', winner: 'A' });
+  assert.equal(parseMenang('menang 12 C'), null);
+});
+
+test('A/B: rekod pemenang dari hasil Marketer, dan masuk prompt Marketer', async () => {
+  const store = fresh();
+  const ceo = ['{"reply":"ok","steps":[{"agent":"marketer","task":"pakej"}]}', '{"summary":"ok","redo":[]}'];
+  const office = createOffice({ store, runAgent: async a => ({ text: a === 'ceo' ? ceo.shift() : AB_OUT }) });
+  saveSettings(store, { ...loadSettings(store), approval: { agents: [] } });
+  const t = office.submit('post promo');
+  await new Promise(res => office.bus.on('event', e => { if (e.type === 'task' && e.taskId === t.id && e.status === 'done') res(); }));
+  assert.deepEqual(markWinner(store, t.id, 'B', 'fb'), ['Facebook']);
+  assert.deepEqual(markWinner(store, t.id, 'A'), ['Facebook', 'Instagram']); // ganti keputusan Facebook
+  const r = store.ab.recent(5);
+  assert.equal(r.length, 2);
+  assert.equal(r.find(x => x.platform === 'Facebook').win, 'Pembuka A\n\n#a');
+  assert.throws(() => markWinner(store, t.id, 'C'), /A atau B/);
+  assert.throws(() => markWinner(store, t.id, 'A', 'tiktok'), /Tiada pakej A\/B/);
+  assert.throws(() => markWinner(store, 999, 'A'), e => e.code === 404);
+  assert.match(abBlock(r), /MENANG "Pembuka A" \| KALAH "Pembuka B"/);
+  const p = workerPrompt({ agent: 'marketer', task: 'pakej', abResults: r, events: [{ tarikh: '2026-12-12', nama: 'Jualan 12.12' }] }, 'x', null, loadSettings(store));
+  assert.match(p, /Keputusan A\/B pemilik/);
+  assert.match(p, /Acara akan datang.*Jualan 12\.12/);
+});
+
+test('pesaing: pintasan jadi arahan analisis tanpa sebut nama pesaing', () => {
+  const s = expandShortcut('pesaing: Promo CCTV 4 kamera RM999');
+  assert.match(s, /Analisis post pesaing/);
+  assert.match(s, /Promo CCTV 4 kamera RM999/);
+  assert.match(s, /Jangan sebut atau perli nama pesaing/);
+  assert.match(expandShortcut('pesaing'), /\(dalam gambar\)/);
+  assert.equal(expandShortcut('Tulis caption'), 'Tulis caption');
+});
+
+test('WhatsApp: haq kempen, menang dan pesaing', async () => {
+  const { store, sock } = await setupWa();
+  say(sock, 'haq kempen');
+  await wait(20);
+  assert.match(texts(sock).at(-1), /Acara 60 hari akan datang[\s\S]*haq kempen/);
+  say(sock, 'haq kempen tiadalah');
+  await wait(20);
+  assert.match(texts(sock).at(-1), /Tiada acara "tiadalah"/);
+  say(sock, 'haq kempen krismas');
+  await wait(30);
+  assert.ok(texts(sock).some(t => /Kempen Krismas .* sedang dirancang/.test(t)));
+  say(sock, 'menang 999 A');
+  await wait(20);
+  assert.ok(texts(sock).some(t => /Tiada tugasan #999/.test(t)));
+  say(sock, 'pesaing');
+  await wait(20);
+  assert.ok(texts(sock).some(t => /Tampal post pesaing/.test(t)));
+  say(sock, 'pesaing Pakej 4 kamera RM899');
+  await wait(30);
+  const all = [1, 2, 3, 4, 5].map(id => store.task(id)).filter(Boolean);
+  assert.ok(all.some(t => /Analisis post pesaing[\s\S]*RM899/.test(t.instruction)));
 });

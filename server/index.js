@@ -12,7 +12,7 @@ import { loadSettings, saveSettings, DEFAULTS, COMPANY_FIELDS, PROMPT_MAX } from
 import { createWhatsApp, saveWaSettings } from './whatsapp.js';
 import { structure, FORMATS } from './formats.js';
 import { STATUSES, kindName } from './library.js';
-import { handover } from './haq.js';
+import { handover, expandShortcut, markWinner, upcomingEvents } from './haq.js';
 import { loadNames, saveName, DEFAULT_NAMES, NAME_MAX } from './names.js';
 import { loadWriter, saveWriter, WRITER_DEFAULTS, WRITER_FIELDS, WRITER_PROMPT_MAX, LANGS, EMOJIS } from './writer.js';
 import { loadEditor, saveEditor, EDITOR_DEFAULTS, EDITOR_FIELDS, EDITOR_PROMPT_MAX, GAYA } from './editor.js';
@@ -120,6 +120,7 @@ const server = createServer(async (req, res) => {
         return json(res, 200, {
           marketer: loadMarketer(store), defaults: MARKETER_DEFAULTS, fields: MARKETER_FIELDS, promptMax: MARKETER_PROMPT_MAX, maxSeminggu: MAX_SEMINGGU,
           platforms: Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, { name: v.name, rule: v.rule }])),
+          events: upcomingEvents(loadMarketer(store).kempen, undefined, 90).filter(e => !e.kecil),
         });
       }
       if (req.method === 'PUT' && url.pathname === '/api/marketer') {
@@ -165,7 +166,14 @@ const server = createServer(async (req, res) => {
       if (req.method === 'GET' && url.pathname === '/api/events') return json(res, 200, { events: store.events(60) });
       if (req.method === 'POST' && url.pathname === '/api/tasks') {
         const { instruction, parentId } = await body(req);
-        return json(res, 201, { task: office.submit(instruction, { parentId: parentId ?? null }) });
+        return json(res, 201, { task: office.submit(expandShortcut(instruction), { parentId: parentId ?? null }) });
+      }
+      // A/B: pemilik tanda versi yang menang (semua platform, atau satu platform).
+      const ab = url.pathname.match(/^\/api\/tasks\/(\d+)\/ab$/);
+      if (req.method === 'POST' && ab) {
+        const { winner, platform } = await body(req);
+        try { return json(res, 200, { platforms: markWinner(store, Number(ab[1]), winner, platform || ''), task: withFiles(store.task(Number(ab[1]))) }); }
+        catch (e) { return json(res, e.code === 404 ? 404 : 400, { error: e.message }); }
       }
       const rt = url.pathname.match(/^\/api\/tasks\/(\d+)\/retry$/);
       if (req.method === 'POST' && rt) return json(res, 200, { task: withFiles(office.retry(Number(rt[1]))) });
@@ -195,7 +203,7 @@ const server = createServer(async (req, res) => {
 
 // Lampirkan fail yang disebut dalam hasil setiap langkah (hanya yang wujud dalam workspace OpenClaw).
 function withFiles(t) {
-  return { ...t, steps: t.steps.map(s => ({
+  return { ...t, ab: store.ab.forTask(t.id).map(r => ({ platform: r.platform, win: r.win })), steps: t.steps.map(s => ({
     ...s,
     files: s.output ? extractFiles(s.output) : [],
     // Hasil Writer dipecah ikut bahagian (formats.js) supaya PWA boleh beri butang salin setiap bahagian.

@@ -3,7 +3,7 @@ import { writerBlock, checkWriting, variantBlock } from './writer.js';
 import { formatBlock, formatList, structure, keyName } from './formats.js';
 import { editorBlock, editorVariants, editorVariantBlock } from './editor.js';
 import { marketerBlock, packageBlock } from './marketer.js';
-import { recentBlock } from './haq.js';
+import { recentBlock, abBlock, eventsBlock } from './haq.js';
 import { visualBlock, visualList, VISUALS } from './visuals.js';
 const VISUALS_IMG = step => VISUALS[step.format]?.kind !== 'video';
 import { toolsBlock, wantsTools, marketerToolsBlock } from './editortools.js';
@@ -88,7 +88,9 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
     if (editorVariants(step, e)) p += editorVariantBlock(e.variasi);
     if (VISUALS_IMG(step)) p += '\n\nDi hujung balasan, tulis satu baris "SEMAKAN:" yang jujur: saiz sepadan atau tidak, teks cukup besar, logo dan teks tetap ada atau tiada, nombor hubungi sama tepat dengan arahan. Kalau ada yang tidak dapat dibuat, tulis apa dan kenapa. Jangan tulis ok kalau tidak pasti.';
   }
-  if (step.agent === 'marketer') p += packageBlock() + recentBlock(step.recent);
+  if (step.agent === 'marketer') p += packageBlock((settings?.marketer || DEFAULTS.marketer).ab) + recentBlock(step.recent) + abBlock(step.abResults);
+  // Acara akan datang (kempen bermusim) untuk Marketer dan kalendar Writer.
+  if (step.events) p += eventsBlock(step.events);
   // Visual dari Editor, atau gambar pemilik dalam arahan (WhatsApp): Marketer ubah saiz ikut setiap platform aktif.
   if (step.agent === 'marketer' && (previous?.agent === 'editor' || OWNER_IMAGES.test(instruction))) p += marketerToolsBlock((settings?.marketer || DEFAULTS.marketer).platforms);
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;

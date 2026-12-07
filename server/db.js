@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { migrateLibrary, makeLibrary } from './library.js';
+import { migrateAb, makeAb } from './haq.js';
 
 export function openDb(file) {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
@@ -55,6 +56,7 @@ export function openDb(file) {
   if (!scols.includes('variants')) db.exec('ALTER TABLE steps ADD COLUMN variants TEXT');
   if (!scols.includes('chosen')) db.exec('ALTER TABLE steps ADD COLUMN chosen INTEGER');
   migrateLibrary(db);
+  migrateAb(db);
   // Tugasan yang tergantung masa server mati: tandakan gagal supaya tidak kekal "running".
   db.exec(`UPDATE tasks SET status='error', error='Server dimulakan semula semasa tugasan berjalan' WHERE status IN ('queued','planning','running','reviewing');
            UPDATE steps SET status='error', error='Server dimulakan semula' WHERE status IN ('queued','running');`);
@@ -101,6 +103,7 @@ export function makeStore(db) {
   };
   return {
     lib: makeLibrary(db),
+    ab: makeAb(db),
     createTask: (text, { parentId = null, rootId = null } = {}) => Number(q.insTask.run(text, parentId, rootId).lastInsertRowid),
     // Tugasan terdahulu dalam rantaian susulan yang sama, sebelum tugasan `beforeId`.
     chain: (rootId, beforeId) => q.chain.all(rootId, rootId, beforeId).map(t => ({ ...t, steps: q.stepsOf.all(t.id) })),

@@ -454,7 +454,14 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
         <p class="hint">Marketer pilih dari bank ini dahulu, supaya hashtag dan CTA konsisten.</p>
         <div class="fld"><label for="mk-hashtag">Bank hashtag</label><textarea id="mk-hashtag" data-m="hashtag" maxlength="800" rows="3" placeholder="Cth: #cctv #tiandy #cctvkl #cctvselangor #keselamatanrumah"></textarea></div>
         <div class="fld"><label for="mk-cta">Bank CTA</label><textarea id="mk-cta" data-m="cta" maxlength="600" rows="3" placeholder="Cth: WhatsApp 01x-xxx xxxx untuk sebut harga percuma | Klik butang mesej sekarang"></textarea></div>
+        <div class="fld"><label class="chk"><input type="checkbox" id="mkAb"> Versi A/B</label><span class="hint">Setiap platform dapat dua pakej (A dan B) dengan ayat pembuka dan CTA berbeza. Tekan "🏆 A menang" atau "B menang" selepas lihat respons, supaya Marketer ikut gaya yang menjadi.</span></div>
         <div class="fld"><label for="mk-elak">Elakkan</label><textarea id="mk-elak" data-m="elak" maxlength="500" rows="2" placeholder="Cth: hashtag tidak berkaitan, sebut nama pesaing"></textarea></div>
+      </fieldset>
+      <fieldset>
+        <legend>Kempen bermusim</legend>
+        <p class="hint">Tahun Baru, Merdeka, Hari Malaysia, 11.11, 12.12, Krismas dan gaji hujung bulan (25 hb) dikira sendiri. Perayaan yang tarikhnya berubah (Raya, CNY, Deepavali), tulis di bawah: satu baris "YYYY-MM-DD Nama". Tanda * = tarikh anggaran.</p>
+        <div class="fld"><label for="mk-kempen">Tarikh kempen</label><textarea id="mk-kempen" data-m="kempen" maxlength="1500" rows="5" spellcheck="false"></textarea></div>
+        <p class="hint" id="mkEvents"></p>
       </fieldset>
       <fieldset>
         <legend>Peraturan platform</legend>
@@ -769,7 +776,10 @@ const PLBL = { CAPTION: 'Caption', HASHTAG: 'Hashtag', SKRIP: 'Skrip', MESEJ: 'M
   'TEKS UTAMA PENDEK': 'Teks utama (pendek)', 'TEKS UTAMA PANJANG': 'Teks utama (panjang)', PENERANGAN: 'Penerangan', BUTANG: 'Butang' };
 function partsHtml(t, s) {
   const k = `${t.id}:${s.seq}`;
-  return `<div class="parts">${s.parts.sections.map((x, i) => `<div class="part"><div class="ph"><b>${esc(PLBL[x.label] || x.label)}</b><button type="button" class="cp" data-copy="${k}:${i}">Salin</button></div>${x.visual ? `<p class="hint">🖼 Visual: ${esc(x.visual)}</p>` : ''}<pre class="out">${esc(x.text)}</pre></div>`).join('')}</div>
+  // A/B Marketer: butang pemenang; versi yang ditanda menang dapat 🏆.
+  const won = x => x.ab && (t.ab || []).some(r => r.platform === x.platformName && r.win === x.text);
+  const abBtn = x => x.ab && s.agent === 'marketer' ? (won(x) ? '<span class="chs">🏆 Menang</span>' : `<button type="button" class="cp" data-abwin="${t.id}" data-abp="${esc(x.platformName)}" data-abv="${x.ab}">🏆 ${x.ab} menang</button>`) : '';
+  return `<div class="parts">${s.parts.sections.map((x, i) => `<div class="part"><div class="ph"><b>${esc(PLBL[x.label] || x.label)}</b>${abBtn(x)}<button type="button" class="cp" data-copy="${k}:${i}">Salin</button></div>${x.visual ? `<p class="hint">🖼 Visual: ${esc(x.visual)}</p>` : ''}<pre class="out">${esc(x.text)}</pre></div>`).join('')}</div>
     ${s.parts.nota ? `<p class="hint">📝 ${esc(s.parts.nota)}</p>` : ''}
     ${s.parts.ready ? `<button type="button" class="cp rdy" data-copy="${k}:ready">📋 Salin siap post</button>` : ''}<button type="button" class="cp" data-copy="${k}">Salin teks penuh</button>`;
 }
@@ -836,6 +846,13 @@ $('tasks').addEventListener('click', async e => {
     return;
   }
   if (e.target.closest('[data-save],[data-share]')) { await fileClick(e); return; }
+  const w = e.target.closest('[data-abwin]');
+  if (w) {
+    w.disabled = true;
+    try { const j = await api(`/api/tasks/${w.dataset.abwin}/ab`, { method: 'POST', body: JSON.stringify({ winner: w.dataset.abv, platform: w.dataset.abp }) }); const i = tasks.findIndex(t => t.id === j.task.id); if (i >= 0) tasks[i] = j.task; renderTasks(); }
+    catch (err) { w.disabled = false; w.textContent = 'Gagal: ' + err.message; }
+    return;
+  }
   const b = e.target.closest('[data-copy]'); if (!b) return;
   const [tid, seq, part] = b.dataset.copy.split(':');
   const s = tasks.find(t => t.id === Number(tid))?.steps.find(x => x.seq === Number(seq));
@@ -1144,6 +1161,8 @@ async function openMarketer() {
     $('mkPlat').innerHTML = Object.entries(j.platforms).map(([id, p]) => `<label class="chk"><input type="checkbox" data-plat="${id}" ${k.platforms.includes(id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('');
     $('mkRules').innerHTML = Object.values(j.platforms).map(p => `<b>${esc(p.name)}</b>: ${esc(p.rule)}`).join('<br>');
     for (const el of $('mkForm').querySelectorAll('[data-m]')) el.value = k[el.dataset.m] || '';
+    $('mkAb').checked = k.ab === true;
+    $('mkEvents').innerHTML = (j.events || []).length ? '<b>90 hari akan datang:</b> ' + j.events.map(e => esc(`${e.tarikh} ${e.nama}`)).join(' · ') + '<br>WhatsApp: <b>haq kempen &lt;nama&gt;</b> untuk rancang kempen 2 minggu.' : 'Tiada acara dalam 90 hari.';
     $('mkSem').value = k.seminggu; $('mkSem').max = j.maxSeminggu || 21; $('mkIngat').value = k.ingat || '';
     $('mkPrompt').value = k.prompt;
     mkCount(); mkDirty = false; m.textContent = '';
@@ -1168,7 +1187,7 @@ $('mkReset').addEventListener('click', () => {
 });
 $('mkForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const body = { prompt: $('mkPrompt').value, seminggu: Number($('mkSem').value || 0), ingat: $('mkIngat').value,
+  const body = { prompt: $('mkPrompt').value, seminggu: Number($('mkSem').value || 0), ingat: $('mkIngat').value, ab: $('mkAb').checked,
     platforms: [...$('mkPlat').querySelectorAll('[data-plat]:checked')].map(x => x.dataset.plat) };
   for (const el of $('mkForm').querySelectorAll('[data-m]')) body[el.dataset.m] = el.value;
   $('mkSave').disabled = true; $('mkMsg').textContent = 'Menyimpan…'; $('mkMsg').classList.remove('bad');
