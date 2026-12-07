@@ -11,6 +11,7 @@ import { saveMarketer, MARKETER_DEFAULTS, loadMarketer } from '../marketer.js';
 import { today, addDays } from '../library.js';
 import { workerPrompt } from '../agents.js';
 import { createWhatsApp, saveWaSettings } from '../whatsapp.js';
+import { createPoster } from '../poster.js';
 import {
   handoverInstruction, weekInstruction, recentBlock, parseDahPost, validTime, nowKL, reminderDue, reminderText, handover, MAX_HANDOVER,
 } from '../haq.js';
@@ -122,7 +123,8 @@ async function setupWa(clock) {
   const office = createOffice({ store, runAgent: async a => ({ text: a === 'ceo' ? ceo.shift() || '{"summary":"ok","redo":[]}' : 'ok' }) });
   saveWaSettings(store, { enabled: true, owner: '0123456789' });
   const { lib, sockets } = fakeLib();
-  const wa = createWhatsApp({ office, store, authDir: mkdtempSync(join(tmpdir(), 'wa-')), loadLib: async () => lib, log: { error: () => {} }, tickMs: 0, clock });
+  const poster = createPoster({ store, meta: {}, emit: office.log });
+  const wa = createWhatsApp({ office, store, poster, authDir: mkdtempSync(join(tmpdir(), 'wa-')), loadLib: async () => lib, log: { error: () => {} }, tickMs: 0, clock });
   await wa.start();
   sockets[0].ev.emit('connection.update', { connection: 'open' });
   return { store, office, wa, sock: sockets[0] };
@@ -305,4 +307,30 @@ test('WhatsApp: haq kempen, menang dan pesaing', async () => {
   await wait(30);
   const all = [1, 2, 3, 4, 5].map(id => store.task(id)).filter(Boolean);
   assert.ok(all.some(t => /Analisis post pesaing[\s\S]*RM899/.test(t.instruction)));
+});
+
+test('WhatsApp: jadual, senarai, batal dan pemberitahuan post', async () => {
+  const { store, office, sock } = await setupWa();
+  say(sock, 'jadual');
+  await wait(20);
+  assert.ok(texts(sock).some(t => /Tiada post berjadual/.test(t)));
+  say(sock, 'jadual 999');
+  await wait(20);
+  assert.ok(texts(sock).some(t => /Tiada tugasan #999/.test(t)));
+  say(sock, 'jadual 5 tiktok');
+  await wait(20);
+  assert.ok(texts(sock).some(t => /Tak faham: tiktok/.test(t)));
+  const id = store.posts.add(null, 'fb', 'x', [], new Date(Date.now() + 3600e3).toISOString());
+  say(sock, 'jadual');
+  await wait(20);
+  assert.ok(texts(sock).some(t => new RegExp(`#${id} .* Facebook`).test(t)));
+  say(sock, `batal post ${id}`);
+  await wait(20);
+  assert.ok(texts(sock).some(t => new RegExp(`Post #${id} \\(Facebook\\) dibatalkan`).test(t)));
+  office.log('post', { status: 'gagal', id, platform: 'Facebook', error: 'Meta: ralat (kod 190)' });
+  await wait(20);
+  assert.match(texts(sock).at(-1), /Gagal post ke Facebook[\s\S]*post semula/);
+  office.log('post', { status: 'dipost', id, platform: 'Threads', taskId: 3, permalink: 'https://threads.net/p/1' });
+  await wait(20);
+  assert.match(texts(sock).at(-1), /Dipost ke Threads \(tugasan #3\)\.\nhttps:\/\/threads\.net\/p\/1/);
 });

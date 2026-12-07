@@ -24,6 +24,7 @@ Pilih masa post ikut waktu post pemilik. Kalau tiada, cadangkan masa yang sesuai
 export const PLATFORMS = {
   fb: { name: 'Facebook', rule: 'Caption 40 hingga 150 patah perkataan. Ayat pertama menarik perhatian. Boleh guna 2 hingga 4 emoji. 3 hingga 5 hashtag di hujung. CTA dengan cara hubungi.' },
   ig: { name: 'Instagram', rule: 'Baris pertama pendek dan menarik (dipotong selepas kira-kira 125 aksara). Caption pendek, perenggan pendek. 8 hingga 15 hashtag di hujung. Tulis "link di bio" atau nombor WhatsApp sebagai CTA.' },
+  threads: { name: 'Threads', rule: 'Teks perbualan, santai dan ringkas: paling banyak 450 aksara (emoji dikira lebih). 0 hingga 2 hashtag sahaja. Satu soalan untuk galakkan balasan.' },
   tiktok: { name: 'TikTok', rule: 'Caption bawah 150 aksara dengan 3 hingga 5 hashtag. Tambah HOOK: ayat pembuka 3 saat pertama video.' },
   wa_status: { name: 'WhatsApp Status', rule: 'Satu atau dua ayat pendek sahaja. Tiada hashtag. Akhiri dengan CTA jelas, contoh "Balas status ni untuk sebut harga".' },
 };
@@ -111,7 +112,7 @@ export function marketerBlock(m = MARKETER_DEFAULTS) {
 }
 
 // Format pakej post. Server pecah hasil ikut penanda ini supaya PWA beri butang salin setiap platform.
-export function packageBlock(ab = false) {
+export function packageBlock(ab = false, hariIni = '') {
   const head = ab
     ? `Hasilkan DUA pakej (A dan B) bagi setiap platform. A dan B berbeza pada ayat pembuka dan CTA sahaja; maklumat, tawaran dan visual sama. Ikut bentuk ini tepat:
 === PAKEJ: <nama platform> (A) ===`
@@ -119,13 +120,14 @@ export function packageBlock(ab = false) {
 === PAKEJ: <nama platform> ===`;
   return `\n\n${head}
 MASA: <hari dan masa cadangan post>
+JADUAL: <tarikh dan jam post dalam masa Malaysia, bentuk YYYY-MM-DD HH:MM, 24 jam, selepas sekarang>
 VISUAL: <laluan penuh fail visual (dari Editor atau gambar pemilik; beberapa fail dipisah koma), atau "tiada">
 CAPTION:
 <caption siap post>
 HASHTAG:
 <hashtag dipisah dengan ruang, atau "tiada">
 Jangan tulis apa-apa sebelum pakej pertama. Selepas pakej terakhir boleh tulis satu baris "NOTA:" untuk pemilik kalau perlu.
-Haq belum boleh post sendiri: pemilik akan salin pakej ini dan post dengan tangan.${ab ? '\nUlang bentuk yang sama untuk (B) selepas (A) bagi setiap platform.' : ''}`;
+${hariIni ? `Sekarang: ${hariIni} (masa Malaysia). ` : ''}Pemilik semak pakej dahulu. Facebook, Instagram dan Threads dipost sendiri oleh sistem pada JADUAL selepas pemilik lulus; platform lain disalin dan dipost dengan tangan.${ab ? '\nUlang bentuk yang sama untuk (B) selepas (A) bagi setiap platform.' : ''}`;
 }
 
 const NAME_KEY = Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [v.name.toLowerCase(), k]));
@@ -144,6 +146,7 @@ export function parsePackages(output) {
     body = body.split(/^NOTA\s*:/im)[0];
     const one = re => (body.match(re)?.[1] || '').trim();
     const masa = one(/^MASA\s*:\s*(.*)$/im);
+    const jadual = one(/^JADUAL\s*:\s*(.*)$/im).match(/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})/);
     const visual = one(/^VISUAL\s*:\s*(.*)$/im);
     const caption = (body.match(/^CAPTION\s*:\s*\n?([\s\S]*?)(?=^HASHTAG\s*:|$(?![\s\S]))/im)?.[1] || '').trim();
     let tags = (body.match(/^HASHTAG\s*:\s*\n?([\s\S]*)$/im)?.[1] || '').trim();
@@ -155,6 +158,7 @@ export function parsePackages(output) {
       platformName: platform,
       ab: abm ? abm[2].toUpperCase() : null,
       masa: masa || null,
+      jadual: jadual ? `${jadual[1]} ${jadual[2].padStart(2, '0')}:${jadual[3]}` : null,
       visual: visual && !/^tiada\.?$/i.test(visual) ? visual : null,
       text: tags ? `${caption}\n\n${tags}` : caption,
     });

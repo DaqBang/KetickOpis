@@ -88,7 +88,7 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
     if (editorVariants(step, e)) p += editorVariantBlock(e.variasi);
     if (VISUALS_IMG(step)) p += '\n\nDi hujung balasan, tulis satu baris "SEMAKAN:" yang jujur: saiz sepadan atau tidak, teks cukup besar, logo dan teks tetap ada atau tiada, nombor hubungi sama tepat dengan arahan. Kalau ada yang tidak dapat dibuat, tulis apa dan kenapa. Jangan tulis ok kalau tidak pasti.';
   }
-  if (step.agent === 'marketer') p += packageBlock((settings?.marketer || DEFAULTS.marketer).ab) + recentBlock(step.recent) + abBlock(step.abResults);
+  if (step.agent === 'marketer') p += packageBlock((settings?.marketer || DEFAULTS.marketer).ab, step.now) + recentBlock(step.recent) + abBlock(step.abResults);
   // Acara akan datang (kempen bermusim) untuk Marketer dan kalendar Writer.
   if (step.events) p += eventsBlock(step.events);
   // Visual dari Editor, atau gambar pemilik dalam arahan (WhatsApp): Marketer ubah saiz ikut setiap platform aktif.

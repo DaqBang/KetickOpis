@@ -13,6 +13,8 @@ import { createWhatsApp, saveWaSettings } from './whatsapp.js';
 import { structure, FORMATS } from './formats.js';
 import { STATUSES, kindName } from './library.js';
 import { handover, expandShortcut, markWinner, upcomingEvents } from './haq.js';
+import { createMeta, loadMeta, saveMeta, publicMeta } from './meta.js';
+import { createPoster } from './poster.js';
 import { loadNames, saveName, DEFAULT_NAMES, NAME_MAX } from './names.js';
 import { loadWriter, saveWriter, WRITER_DEFAULTS, WRITER_FIELDS, WRITER_PROMPT_MAX, LANGS, EMOJIS } from './writer.js';
 import { loadEditor, saveEditor, EDITOR_DEFAULTS, EDITOR_FIELDS, EDITOR_PROMPT_MAX, GAYA } from './editor.js';
@@ -43,8 +45,12 @@ const office = createOffice({ store, runAgent });
   const m = installTools({ ws: 'workspace-marketer' });
   console.log(m.ok ? `Alat saiz platform Marketer ${m.updated ? 'dipasang' : 'sedia'}: ${m.path}` : `Alat saiz platform Marketer tidak dipasang: ${m.reason}`);
 }
+// Auto-post Marketer: Facebook, Instagram, Threads. Semak post yang cukup masa setiap minit.
+const meta = createMeta({ store });
+const poster = createPoster({ store, meta, emit: office.log });
+setInterval(() => poster.tick().catch(e => console.error('[post]', e.message)), 60000).unref();
 // Sesi WhatsApp disimpan sebelah pangkalan data (server/data/), jadi `office.sh update` tidak memadamnya.
-const wa = createWhatsApp({ office, store, authDir: join(dirname(DB_FILE), 'whatsapp-auth') });
+const wa = createWhatsApp({ office, store, poster, authDir: join(dirname(DB_FILE), 'whatsapp-auth') });
 wa.start();
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -168,6 +174,29 @@ const server = createServer(async (req, res) => {
         const { instruction, parentId } = await body(req);
         return json(res, 201, { task: office.submit(expandShortcut(instruction), { parentId: parentId ?? null }) });
       }
+      // Sambungan Meta (token tidak dihantar penuh) dan jadual post.
+      if (req.method === 'GET' && url.pathname === '/api/meta') return json(res, 200, publicMeta(loadMeta(store)));
+      if (req.method === 'PUT' && url.pathname === '/api/meta') {
+        try { return json(res, 200, publicMeta(saveMeta(store, await body(req, 10000)))); }
+        catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      if (req.method === 'POST' && url.pathname === '/api/meta/test') return json(res, 200, { result: await meta.test() });
+      if (req.method === 'POST' && url.pathname === '/api/meta/instagram') {
+        try { return json(res, 200, publicMeta(saveMeta(store, { igId: await meta.findInstagram() }))); }
+        catch (e) { return json(res, 400, { error: e.message }); }
+      }
+      if (req.method === 'GET' && url.pathname === '/api/posts') return json(res, 200, { upcoming: store.posts.upcoming(50) });
+      const sc = url.pathname.match(/^\/api\/tasks\/(\d+)\/schedule$/);
+      if (req.method === 'POST' && sc) {
+        const b = await body(req);
+        try { return json(res, 200, { ...poster.schedule(Number(sc[1]), { platforms: b.platforms || [], version: b.version || null, at: b.at || null }), task: withFiles(store.task(Number(sc[1]))) }); }
+        catch (e) { return json(res, e.code === 404 ? 404 : 400, { error: e.message }); }
+      }
+      const pa = url.pathname.match(/^\/api\/posts\/(\d+)\/(cancel|retry)$/);
+      if (req.method === 'POST' && pa) {
+        try { const p = pa[2] === 'cancel' ? poster.cancel(Number(pa[1])) : poster.retry(Number(pa[1])); return json(res, 200, { post: p, task: p.task_id ? withFiles(store.task(p.task_id)) : null }); }
+        catch (e) { return json(res, e.code === 404 ? 404 : 400, { error: e.message }); }
+      }
       // A/B: pemilik tanda versi yang menang (semua platform, atau satu platform).
       const ab = url.pathname.match(/^\/api\/tasks\/(\d+)\/ab$/);
       if (req.method === 'POST' && ab) {
@@ -203,7 +232,8 @@ const server = createServer(async (req, res) => {
 
 // Lampirkan fail yang disebut dalam hasil setiap langkah (hanya yang wujud dalam workspace OpenClaw).
 function withFiles(t) {
-  return { ...t, ab: store.ab.forTask(t.id).map(r => ({ platform: r.platform, win: r.win })), steps: t.steps.map(s => ({
+  return { ...t, ab: store.ab.forTask(t.id).map(r => ({ platform: r.platform, win: r.win })),
+    posts: store.posts.forTask(t.id).map(p => ({ id: p.id, platform: p.platform, status: p.status, at: p.at, permalink: p.permalink, error: p.error })), steps: t.steps.map(s => ({
     ...s,
     files: s.output ? extractFiles(s.output) : [],
     // Hasil Writer dipecah ikut bahagian (formats.js) supaya PWA boleh beri butang salin setiap bahagian.

@@ -9,9 +9,10 @@ import { extractFiles, resolveAllowed } from './files.js';
 import { structure, stepKey, keyName } from './formats.js';
 import { kindName } from './library.js';
 import { loadNames } from './names.js';
-import { loadMarketer } from './marketer.js';
+import { loadMarketer, PLATFORMS } from './marketer.js';
 import { handover, weekInstruction, parseDahPost, reminderDue, reminderText, nowKL, RECENT_POSTS, upcomingEvents, findEvent, eventKey, campaignInstruction, eventNudge, parseMenang, markWinner, expandShortcut } from './haq.js';
 import { addDays, today } from './library.js';
+import { parseJadual } from './poster.js';
 
 export const DEFAULT_WA = { enabled: false, owner: '' };
 const MAX_FILES = 6;
@@ -76,10 +77,10 @@ export function withImages(text, paths) {
 }
 
 const clip = (t, n) => (t.length > n ? t.slice(0, n) + '\n[...]' : t);
-const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer atau Editor (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari, *pustaka visual* untuk poster dan video)\n*kalendar*: post 7 hari akan datang\n*haq hari*: pakej post untuk draf hari ini\n*haq minggu*: rancang kalendar 7 hari mulai esok\n*dah post 15*: tanda draf #15 sudah dipost\n*haq kempen*: acara 60 hari akan datang (*haq kempen raya* untuk rancang kempen)\n*menang 12 A*: versi A/B yang menang dalam tugasan #12\n*pesaing teks*: analisis post pesaing (tampal teks atau hantar gambar)\n*projek butiran*: hantar gambar kerja pasang dulu, kemudian contoh *projek Taman Melati, 4 kamera Tiandy* untuk post projek siap\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
+const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer atau Editor (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari, *pustaka visual* untuk poster dan video)\n*kalendar*: post 7 hari akan datang\n*haq hari*: pakej post untuk draf hari ini\n*haq minggu*: rancang kalendar 7 hari mulai esok\n*dah post 15*: tanda draf #15 sudah dipost\n*haq kempen*: acara 60 hari akan datang (*haq kempen raya* untuk rancang kempen)\n*menang 12 A*: versi A/B yang menang dalam tugasan #12\n*jadual 12*: lulus pakej #12, post sendiri ke Facebook/Instagram/Threads ikut JADUAL (*jadual 12 fb 2026-12-08 20:30* untuk ubah)\n*jadual*: senarai post berjadual (*batal post 5*, *post semula 5*)\n*pesaing teks*: analisis post pesaing (tampal teks atau hantar gambar)\n*projek butiran*: hantar gambar kerja pasang dulu, kemudian contoh *projek Taman Melati, 4 kamera Tiandy* untuk post projek siap\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
 const DECIDE_RE = /^(lulus|tolak)\b\s*#?(\d+)?\s*([\s\S]*)$/i;
 
-export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLib, log = console, fileOpts, inbox = inboxDir, albumWait = ALBUM_WAIT_MS, clock = () => new Date(), tickMs = 60000 }) {
+export function createWhatsApp({ office, store, poster = null, authDir, loadLib = defaultLoadLib, log = console, fileOpts, inbox = inboxDir, albumWait = ALBUM_WAIT_MS, clock = () => new Date(), tickMs = 60000 }) {
   let sock = null, lib = null, stopping = false, retry = 0, retryT = null, pairNumber = null;
   const st = { status: 'off', code: null, me: null, error: null };
   const replyTo = new Map(); // taskId -> jid pemilik yang beri arahan
@@ -296,6 +297,28 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
       replyTo.set(t.id, jid);
       return remember(await send(jid, { text: `📅 Kempen ${ev.nama} (${ev.tarikh}) sedang dirancang (tugasan #${t.id}). Draf masuk ke Kalendar.` }), t.id);
     }
+    // Jadual post (poster.js): kelulusan pemilik untuk auto-post.
+    if (poster && /^jadual$/i.test(text)) {
+      const up = store.posts.upcoming(15);
+      return send(jid, { text: up.length ? '📮 *Post berjadual*\n' + up.map(p => `• #${p.id} ${p.at} ${PLATFORMS[p.platform]?.name || p.platform}${p.task_id ? ` (tugasan #${p.task_id})` : ''}`).join('\n') + '\n\nBalas *batal post <id>* untuk batal.' : 'Tiada post berjadual. Lulus pakej dengan *jadual <nombor tugasan>*.' });
+    }
+    const jd = poster && parseJadual(text);
+    if (jd) {
+      if (jd.bad.length) return send(jid, { text: `Tak faham: ${jd.bad.join(', ')}. Contoh: *jadual 12*, *jadual 12 B*, *jadual 12 fb ig*, *jadual 12 2026-12-08 20:30*.` });
+      try {
+        const r = poster.schedule(jd.taskId, jd);
+        const lines = r.scheduled.map(p => `📅 ${p.platform}: ${p.at} (post #${p.id})`).concat(r.skipped.map(s => `⏭️ ${s.platform}: ${s.reason}`));
+        return send(jid, { text: (r.scheduled.length ? `✅ Pakej tugasan #${r.taskId}${r.version ? ` versi ${r.version}` : ''} dijadual.\n` : `Tiada post dijadual untuk tugasan #${r.taskId}.\n`) + lines.join('\n') + (r.scheduled.length ? '\n\nBatal dengan *batal post <id>*.' : '') });
+      } catch (e) { return send(jid, { text: e.message }); }
+    }
+    const bp = poster && text.match(/^(batal|cuba)\s+post\s+#?(\d+)$|^post\s+semula\s+#?(\d+)$/i);
+    if (bp) {
+      try {
+        const cancel = bp[1]?.toLowerCase() === 'batal';
+        const p = cancel ? poster.cancel(Number(bp[2])) : poster.retry(Number(bp[2] || bp[3]));
+        return send(jid, { text: cancel ? `🗑️ Post #${p.id} (${PLATFORMS[p.platform]?.name || p.platform}) dibatalkan.` : `🔁 Post #${p.id} (${PLATFORMS[p.platform]?.name || p.platform}) dicuba semula dalam seminit.` });
+      } catch (e) { return send(jid, { text: e.message }); }
+    }
     const mn = parseMenang(text);
     if (mn) {
       try {
@@ -438,6 +461,16 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
   }
 
   office.bus.on('event', e => {
+    // Keputusan auto-post: maklumkan pemilik.
+    if (e.type === 'post' && ['dipost', 'gagal', 'terlepas', 'amaran'].includes(e.status)) {
+      const owner = loadWaSettings(store).owner;
+      if (owner && st.status === 'connected') {
+        const msg = e.status === 'dipost' ? `✅ Dipost ke ${e.platform}${e.taskId ? ` (tugasan #${e.taskId})` : ''}.${e.permalink ? '\n' + e.permalink : ''}`
+          : e.status === 'amaran' ? `⚠️ ${e.error}`
+          : `${e.status === 'gagal' ? '❌ Gagal post' : '⏰ Terlepas'} ke ${e.platform} (post #${e.id}).\n${clip(e.error || `Dijadual ${e.at}, tablet tidak aktif.`, 500)}\n\nBalas *post semula ${e.id}* untuk cuba sekarang.`;
+        send(`${owner}@s.whatsapp.net`, { text: msg }).catch(err => log.error('[whatsapp] gagal maklum post', err.message));
+      }
+    }
     if (e.type === 'task' && e.status === 'awaiting') askApproval(e).catch(err => log.error('[whatsapp] gagal minta kelulusan', err.message));
     // Tugasan dari PWA yang gagal: maklumkan pemilik juga, supaya dia boleh cuba semula dari luar.
     if (e.type === 'task' && e.status === 'error' && !replyTo.has(e.taskId)) {
