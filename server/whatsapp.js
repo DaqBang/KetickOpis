@@ -1,7 +1,10 @@
 // Channel WhatsApp untuk CEO. Server login ke WhatsApp sebagai peranti terpaut (macam WhatsApp Web)
 // menggunakan pustaka Baileys. Hanya mesej daripada nombor pemilik jadi arahan kepada CEO.
 // Bila tugasan siap, Laporan CEO, hasil akhir dan fail dihantar balik kepada pemilik.
-import { rmSync, mkdirSync } from 'node:fs';
+import { rmSync, mkdirSync, existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { randomBytes } from 'node:crypto';
 import { extractFiles, resolveAllowed } from './files.js';
 import { structure, stepKey, keyName } from './formats.js';
 import { kindName } from './library.js';
@@ -41,11 +44,39 @@ export function saveWaSettings(store, input = {}) {
   return loadWaSettings(store);
 }
 
+
+// ---------- Gambar dari pemilik ----------
+// Gambar yang pemilik hantar disimpan dalam workspace OpenClaw (folder "masuk"), supaya agent boleh baca
+// dan PWA boleh pratonton. Gambar tanpa arahan menunggu arahan seterusnya (album WhatsApp sampai satu demi satu).
+export const MAX_IMAGES = 10;
+export const IMAGE_MAX_BYTES = 15 * 1024 * 1024;
+export const PENDING_MS = 30 * 60 * 1000;
+export const ALBUM_WAIT_MS = 4000;
+const IMG_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+
+export function inboxDir(oc = process.env.OPENCLAW_HOME || join(homedir(), '.openclaw')) {
+  const ws = existsSync(join(oc, 'workspace-marketer')) ? 'workspace-marketer' : 'workspace';
+  return join(oc, ws, 'masuk');
+}
+
+// "projek <butiran>": post projek siap dari gambar kerja pasang.
+export function projekInstruction(detail = '') {
+  const d = detail.trim();
+  return `Buat post "projek terbaru" untuk media sosial dari gambar kerja pasang yang pemilik hantar.
+Butiran dari pemilik: ${d || '(tiada butiran: terangkan secara umum)'}
+Writer: tulis caption projek siap: kawasan, apa yang dipasang, manfaat untuk pelanggan, dan CTA. Jangan reka lokasi, pakej, harga atau nama pelanggan yang tiada dalam butiran. Jangan sebut alamat penuh atau nama pelanggan.
+Marketer: sediakan pakej post guna gambar pemilik (boleh lebih dari satu gambar setiap post). Kalau gambar menunjukkan wajah orang, nombor rumah atau plat kereta, beritahu pemilik dalam NOTA supaya disemak sebelum post.`;
+}
+
+export function withImages(text, paths) {
+  return paths.length ? `${text}\n\nGambar dari pemilik (${paths.length}):\n${paths.join('\n')}` : text;
+}
+
 const clip = (t, n) => (t.length > n ? t.slice(0, n) + '\n[...]' : t);
-const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer atau Editor (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari, *pustaka visual* untuk poster dan video)\n*kalendar*: post 7 hari akan datang\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
+const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer atau Editor (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari, *pustaka visual* untuk poster dan video)\n*kalendar*: post 7 hari akan datang\n*projek butiran*: hantar gambar kerja pasang dulu, kemudian contoh *projek Taman Melati, 4 kamera Tiandy* untuk post projek siap\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
 const DECIDE_RE = /^(lulus|tolak)\b\s*#?(\d+)?\s*([\s\S]*)$/i;
 
-export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLib, log = console, fileOpts }) {
+export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLib, log = console, fileOpts, inbox = inboxDir, albumWait = ALBUM_WAIT_MS }) {
   let sock = null, lib = null, stopping = false, retry = 0, retryT = null, pairNumber = null;
   const st = { status: 'off', code: null, me: null, error: null };
   const replyTo = new Map(); // taskId -> jid pemilik yang beri arahan
@@ -117,17 +148,67 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     });
   }
 
+  // Gambar menunggu arahan: { paths, at, timer, deferred: { jid, text, linked } }.
+  const pending = { paths: [], at: 0, timer: null, deferred: null };
+  const freshImages = () => (pending.paths.length && Date.now() - pending.at < PENDING_MS ? pending.paths : []);
+  function takeImages() { const p = [...freshImages()]; pending.paths = []; return p; }
+
+  async function saveImage(m) {
+    const img = m.message.imageMessage;
+    const ext = IMG_EXT[img.mimetype] || '.jpg';
+    if (Number(img.fileLength) > IMAGE_MAX_BYTES) throw new Error('Gambar terlalu besar (had 15 MB)');
+    if (!lib?.downloadMedia) throw new Error('Versi WhatsApp server tidak boleh muat turun gambar');
+    const buf = await lib.downloadMedia(m, sock);
+    if (!buf?.length) throw new Error('Gambar kosong');
+    if (buf.length > IMAGE_MAX_BYTES) throw new Error('Gambar terlalu besar (had 15 MB)');
+    const dir = inbox();
+    mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+    const path = join(dir, `wa-${stamp}-${randomBytes(3).toString('hex')}${ext}`);
+    writeFileSync(path, buf, { flag: 'wx' });
+    return path;
+  }
+
+  // Album: tunggu sekejap selepas gambar terakhir, kemudian jalankan arahan (atau beri tahu gambar diterima).
+  function arm(jid) {
+    clearTimeout(pending.timer);
+    pending.timer = setTimeout(() => {
+      pending.timer = null;
+      const d = pending.deferred;
+      pending.deferred = null;
+      const run = d ? handleText(d.jid, d.text, d.linked)
+        : send(jid, { text: `📷 ${pending.paths.length} gambar diterima. Hantar arahan dalam 30 minit, contoh *projek Taman Melati, 4 kamera Tiandy*. Gambar dilampirkan pada arahan itu.` });
+      Promise.resolve(run).catch(e => log.error('[whatsapp]', e.message));
+    }, albumWait);
+    pending.timer.unref?.();
+  }
+
   async function onMessage(m) {
     if (!m?.key || m.key.fromMe) return;
     const jid = m.key.remoteJid;
     if (!jid || jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid.endsWith('@newsletter')) return;
     const owner = loadWaSettings(store).owner;
     if (!owner || !senderPhones(m.key).includes(owner)) return; // bukan pemilik: abaikan senyap
-    let text = messageText(m.message);
-    if (!text) return send(jid, { text: 'Hantar arahan dalam bentuk teks ya, boss.' });
+    const text = messageText(m.message);
     // Balas (quote) mesej bot, atau mula dengan "#12", untuk sambung tugasan itu.
     const ci = m.message?.extendedTextMessage?.contextInfo || m.message?.imageMessage?.contextInfo;
-    let linked = ci?.stanzaId ? msgTask.get(ci.stanzaId) ?? null : null;
+    const linked = ci?.stanzaId ? msgTask.get(ci.stanzaId) ?? null : null;
+    if (m.message?.imageMessage) {
+      let path;
+      try { path = await saveImage(m); } catch (e) { return send(jid, { text: 'Tak dapat simpan gambar: ' + e.message }); }
+      if (!freshImages().length) pending.paths = [];
+      if (pending.paths.length >= MAX_IMAGES) return send(jid, { text: `Paling banyak ${MAX_IMAGES} gambar untuk satu arahan. Gambar ini tidak dipakai.` });
+      pending.paths.push(path); pending.at = Date.now();
+      if (text) pending.deferred = { jid, text, linked };
+      return arm(jid);
+    }
+    if (!text) return send(jid, { text: 'Hantar arahan dalam bentuk teks ya, boss.' });
+    // Arahan teks semasa album masih sampai: tunggu gambar habis dulu.
+    if (pending.timer && !pending.deferred) { pending.deferred = { jid, text, linked }; return arm(jid); }
+    return handleText(jid, text, linked);
+  }
+
+  async function handleText(jid, text, linked) {
     const hash = text.match(/^#(\d+)\s+([\s\S]+)$/);
     if (hash) { linked = Number(hash[1]); text = hash[2].trim(); }
     const low = text.toLowerCase();
@@ -201,12 +282,19 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
       const busy = office.agents().filter(a => a.status === 'working');
       return send(jid, { text: busy.length ? busy.map(a => `• ${loadNames(store)[a.id] || a.name}: ${a.detail || 'bekerja'}`).join('\n') + `\n\nDalam barisan: ${office.queued()}` : 'Semua agent lapang. Tiada tugasan berjalan.' });
     }
+    const pj = text.match(/^projek\b\s*([\s\S]*)$/i);
+    if (pj) {
+      if (!freshImages().length) return send(jid, { text: 'Hantar gambar kerja pasang dulu (boleh beberapa), kemudian *projek butiran*, contoh *projek Taman Melati, 4 kamera Tiandy*.' });
+      text = projekInstruction(pj[1]);
+    }
     try {
-      const t = office.submit(text, { parentId: linked });
+      const imgs = freshImages();
+      const t = office.submit(withImages(text, imgs), { parentId: linked });
+      takeImages();
       replyTo.set(t.id, jid);
       remember(await send(jid, { text: linked
         ? `Susulan untuk #${linked} diterima, tugasan #${t.id}. CEO sambung dari hasil terdahulu.`
-        : `Arahan diterima, tugasan #${t.id}. CEO sedang merancang. Saya hantar laporan bila siap.` }), t.id);
+        : `Arahan diterima, tugasan #${t.id}${imgs.length ? ` dengan ${imgs.length} gambar` : ''}. CEO sedang merancang. Saya hantar laporan bila siap.` }), t.id);
     } catch (e) {
       await send(jid, { text: 'Tak dapat terima arahan: ' + e.message });
     }
@@ -352,5 +440,7 @@ async function defaultLoadLib() {
       } catch { return undefined; }
     },
     logger,
+    // Muat turun gambar yang pemilik hantar. reuploadRequest minta WhatsApp hantar semula media lama.
+    downloadMedia: (m, sock) => b.downloadMediaMessage(m, 'buffer', {}, { logger, reuploadRequest: sock?.updateMediaMessage }),
   };
 }

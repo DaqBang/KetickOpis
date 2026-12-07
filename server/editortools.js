@@ -52,9 +52,9 @@ Kalau alat beri RALAT, baca mesejnya dan betulkan input. Guna ffmpeg terus hanya
 export function marketerToolsBlock(keys = [], oc = ocHome()) {
   const p = toolPath(oc, 'workspace-marketer');
   if (!existsSync(p) || !keys.length) return '';
-  return `\n\nSaiz visual ikut platform: kalau ada fail GAMBAR (png, jpg, webp) dari Editor, jalankan arahan ini SEKALI untuk gambar yang dipilih:
+  return `\n\nSaiz visual ikut platform: kalau ada fail GAMBAR (png, jpg, webp) dari Editor atau dari pemilik, jalankan arahan ini untuk setiap gambar yang kau guna (gambar pilihan Editor: sekali sahaja; gambar pemilik: paling banyak 4):
 node ${p} platform <laluan gambar> ${keys.join(' ')}
-Setiap platform dapat fail sendiri (baris "PLATFORM <nama>" diikuti "HASIL: <laluan>"). Dalam setiap pakej, tulis laluan fail platform itu pada baris VISUAL.
+Setiap platform dapat fail sendiri (baris "PLATFORM <nama>" diikuti "HASIL: <laluan>"). Dalam setiap pakej, tulis laluan fail platform itu pada baris VISUAL (beberapa gambar: pisahkan dengan koma).
 Gambar asal kekal di tengah tanpa dipotong, dengan latar kabur. Kalau alat beri RALAT, guna gambar asal pada VISUAL dan tulis sebabnya dalam NOTA.
 Video tidak diubah saiz: guna fail video asal.`;
 }

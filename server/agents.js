@@ -28,6 +28,8 @@ function companyBlock(settings) {
 
 // `settings` datang dari Tetapan CEO (settings.js). Bahagian format JSON di bawah tetap, tidak boleh diedit.
 const clipC = (t, n) => (t.length > n ? t.slice(0, n) + '\n[... dipotong]' : t);
+// Gambar yang pemilik hantar melalui WhatsApp dilampirkan pada arahan (whatsapp.js withImages).
+const OWNER_IMAGES = /^Gambar dari pemilik \(\d+\):$/m;
 const NAMES = { writer: 'Writer', editor: 'Editor', marketer: 'Marketer', blaster: 'Blaster' };
 
 // Konteks bila arahan ialah susulan kepada tugasan terdahulu.
@@ -85,8 +87,8 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
     if (VISUALS_IMG(step)) p += '\n\nDi hujung balasan, tulis satu baris "SEMAKAN:" yang jujur: saiz sepadan atau tidak, teks cukup besar, logo dan teks tetap ada atau tiada, nombor hubungi sama tepat dengan arahan. Kalau ada yang tidak dapat dibuat, tulis apa dan kenapa. Jangan tulis ok kalau tidak pasti.';
   }
   if (step.agent === 'marketer') p += packageBlock();
-  // Visual dari Editor: Marketer ubah saiz ikut setiap platform aktif.
-  if (step.agent === 'marketer' && previous?.agent === 'editor') p += marketerToolsBlock((settings?.marketer || DEFAULTS.marketer).platforms);
+  // Visual dari Editor, atau gambar pemilik dalam arahan (WhatsApp): Marketer ubah saiz ikut setiap platform aktif.
+  if (step.agent === 'marketer' && (previous?.agent === 'editor' || OWNER_IMAGES.test(instruction))) p += marketerToolsBlock((settings?.marketer || DEFAULTS.marketer).platforms);
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
   if (step.agent === 'editor') p += visualBrief(previous);

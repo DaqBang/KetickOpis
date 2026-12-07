@@ -343,3 +343,98 @@ test('arahan pustaka dan kalendar tidak cipta tugasan', async () => {
   assert.match(await say('kalendar'), /Kalendar 7 hari[^]*Facebook \(#2\)\nPost esok\n_Visual: kedai_/);
   assert.equal(store.tasks().length, 0);
 });
+
+// ---------- Gambar dari pemilik dan "projek" ----------
+import { readFileSync } from 'node:fs';
+import { projekInstruction, withImages, inboxDir } from '../whatsapp.js';
+import { workerPrompt } from '../agents.js';
+import { loadSettings } from '../settings.js';
+
+async function setupImg({ fail = false } = {}) {
+  const store = makeStore(openDb(':memory:'));
+  const ceoReplies = ['{"reply":"ok","steps":[{"agent":"writer","task":"Tulis"}]}', '{"summary":"Siap","redo":[]}'];
+  const office = createOffice({ store, runAgent: async a => ({ text: a === 'ceo' ? ceoReplies.shift() : 'ok' }) });
+  saveWaSettings(store, { enabled: true, owner: '0123456789' });
+  const { lib, sockets } = fakeLib();
+  lib.downloadMedia = async m => { if (fail) throw new Error('rangkaian'); return Buffer.from('IMG:' + m.key.id); };
+  const dir = join(mkdtempSync(join(tmpdir(), 'oc-')), 'workspace-marketer', 'masuk');
+  const wa = createWhatsApp({ office, store, authDir: mkdtempSync(join(tmpdir(), 'wa-')), loadLib: async () => lib, log: quiet, inbox: () => dir, albumWait: 30 });
+  await wa.start();
+  sockets[0].ev.emit('connection.update', { connection: 'open' });
+  return { store, office, sock: sockets[0], dir };
+}
+const OWNER = '60123456789@s.whatsapp.net';
+const imgFrom = (id, caption) => ({ key: { remoteJid: OWNER, fromMe: false, id }, message: { imageMessage: { mimetype: 'image/jpeg', fileLength: 1000, ...(caption ? { caption } : {}) } } });
+const emit = (sock, m) => sock.ev.emit('messages.upsert', { type: 'notify', messages: [m] });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const texts = sock => sock.sent.map(x => x.c.text || '');
+
+test('album tanpa kapsyen: bot beri tahu, kemudian "projek" jadi tugasan dengan semua gambar', async () => {
+  const { store, sock, dir } = await setupImg();
+  emit(sock, imgFrom('A1')); emit(sock, imgFrom('A2'));
+  await wait(80);
+  assert.match(texts(sock).at(-1), /2 gambar diterima/);
+  emit(sock, msgFrom(OWNER, 'projek Taman Melati, 4 kamera Tiandy'));
+  await wait(40);
+  assert.ok(texts(sock).some(x => /tugasan #1 dengan 2 gambar/.test(x)));
+  const t = store.task(1);
+  assert.match(t.instruction, /projek terbaru/);
+  assert.match(t.instruction, /Taman Melati, 4 kamera Tiandy/);
+  assert.match(t.instruction, /Gambar dari pemilik \(2\):/);
+  const paths = t.instruction.split('\n').filter(l => l.startsWith(dir));
+  assert.equal(paths.length, 2);
+  assert.equal(readFileSync(paths[0], 'utf8'), 'IMG:A1');
+  // Gambar sudah dipakai: arahan seterusnya tiada gambar.
+  emit(sock, msgFrom(OWNER, 'projek lagi'));
+  await wait(20);
+  assert.ok(texts(sock).some(x => /Hantar gambar kerja pasang dulu/.test(x)));
+});
+
+test('gambar dengan kapsyen jadi arahan; album yang sampai selepasnya ikut sekali', async () => {
+  const { store, sock } = await setupImg();
+  emit(sock, imgFrom('B1', 'Tulis caption untuk gambar ini'));
+  emit(sock, imgFrom('B2'));
+  await wait(80);
+  const t = store.task(1);
+  assert.match(t.instruction, /^Tulis caption untuk gambar ini/);
+  assert.match(t.instruction, /Gambar dari pemilik \(2\):/);
+  assert.equal(texts(sock).filter(x => /gambar diterima/.test(x)).length, 0);
+});
+
+test('gagal muat turun gambar: pemilik dimaklumkan, tiada tugasan', async () => {
+  const { store, sock } = await setupImg({ fail: true });
+  emit(sock, imgFrom('C1', 'projek x'));
+  await wait(40);
+  assert.match(texts(sock).at(-1), /Tak dapat simpan gambar: rangkaian/);
+  assert.ok(!store.task(1));
+});
+
+test('gambar dari bukan pemilik diabaikan', async () => {
+  const { sock } = await setupImg();
+  emit(sock, { key: { remoteJid: '60199999999@s.whatsapp.net', fromMe: false, id: 'X' }, message: { imageMessage: { mimetype: 'image/png' } } });
+  await wait(60);
+  assert.equal(sock.sent.length, 0);
+});
+
+test('projekInstruction, withImages, inboxDir dan arahan saiz Marketer untuk gambar pemilik', () => {
+  assert.match(projekInstruction(''), /tiada butiran/);
+  assert.match(projekInstruction('Kajang'), /Jangan reka lokasi/);
+  assert.equal(withImages('a', []), 'a');
+  assert.equal(withImages('a', ['/x/1.jpg']), 'a\n\nGambar dari pemilik (1):\n/x/1.jpg');
+  const oc = mkdtempSync(join(tmpdir(), 'oc-'));
+  assert.equal(inboxDir(oc), join(oc, 'workspace', 'masuk'));
+  mkdirSync(join(oc, 'workspace-marketer'));
+  assert.equal(inboxDir(oc), join(oc, 'workspace-marketer', 'masuk'));
+  // Alat saiz dipasang: Marketer dapat arahan saiz bila arahan ada gambar pemilik.
+  mkdirSync(join(oc, 'workspace-marketer', 'tools'));
+  writeFileSync(join(oc, 'workspace-marketer', 'tools', 'hanan-video.mjs'), '');
+  const prev = process.env.OPENCLAW_HOME;
+  process.env.OPENCLAW_HOME = oc;
+  try {
+    const s = loadSettings(makeStore(openDb(':memory:')));
+    assert.match(workerPrompt({ agent: 'marketer', task: 'pakej' }, withImages('projek', ['/x/1.jpg']), null, s), /platform <laluan gambar>/);
+    assert.doesNotMatch(workerPrompt({ agent: 'marketer', task: 'pakej' }, 'post promo', null, s), /platform <laluan gambar>/);
+  } finally {
+    if (prev === undefined) delete process.env.OPENCLAW_HOME; else process.env.OPENCLAW_HOME = prev;
+  }
+});
