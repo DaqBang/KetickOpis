@@ -37,6 +37,7 @@ export const MARKETER_FIELDS = [
   { key: 'cta', label: 'Bank CTA', max: 600 },
   { key: 'elak', label: 'Elakkan', max: 500 },
   { key: 'kempen', label: 'Tarikh kempen', max: 1500 },
+  { key: 'iklan', label: 'Bajet dan kawasan iklan', max: 300 },
 ];
 
 export const MARKETER_DEFAULTS = {
@@ -52,6 +53,7 @@ export const MARKETER_DEFAULTS = {
   cta: '',
   elak: '',
   kempen: DEFAULT_KEMPEN,
+  iklan: '',
   // A/B: dua versi (A dan B) bagi setiap platform; pemilik tanda pemenang.
   ab: false,
 };

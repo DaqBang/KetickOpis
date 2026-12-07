@@ -222,10 +222,36 @@ Rancang satu langkah marketer sahaja. Marketer: dalam NOTA, ringkaskan tawaran, 
 Kemudian sediakan pakej post balasan kita yang menonjolkan kelebihan syarikat dari profil syarikat. Jangan sebut atau perli nama pesaing, jangan salin ayat mereka, dan jangan reka harga atau tawaran.`;
 }
 
-// Pintasan arahan (PWA dan WhatsApp): "pesaing <teks>" jadi arahan analisis pesaing.
-export function expandShortcut(text) {
-  const m = String(text || '').match(/^pesaing\b[:\s]*([\s\S]*)$/i);
-  return m ? competitorInstruction(m[1]) : text;
+// ---------- Draf iklan ----------
+export function adInstruction(text = '', bajet = '') {
+  return `[MOD: IKLAN]
+Sediakan draf iklan Meta (Facebook dan Instagram) untuk: ${String(text).trim() || 'produk utama syarikat'}.${bajet ? `\nBajet dan kawasan pemilik: ${bajet}.` : ''}
+Rancang dua langkah: writer dengan jenis tulisan iklan, kemudian marketer.`;
+}
+
+export function adBlock() {
+  return `\n\nIni DRAF IKLAN, bukan pakej post. Jangan tulis PAKEJ. Pemilik pasang iklan sendiri di Meta Ads Manager. Tulis dalam bentuk ini:
+OBJEKTIF: <contoh: Mesej (WhatsApp), Trafik, atau Kesedaran>
+SASARAN: <lokasi (bandar atau radius), umur, jantina kalau perlu, minat>
+BAJET: <bajet harian dalam RM dan tempoh dalam hari; ikut bajet pemilik kalau ada>
+PENEMPATAN: <Advantage+ atau pilihan tertentu>
+TEKS UTAMA: <teks iklan, guna teks Writer sebagai asas>
+TAJUK: <maks 40 aksara>
+PENERANGAN: <maks 30 aksara>
+BUTANG: <contoh: Hantar Mesej WhatsApp, Ketahui Lebih Lanjut>
+VISUAL: <laluan fail visual kalau ada, atau cadangan visual>
+NOTA: <perkara untuk pemilik semak sebelum terbit>
+Jangan janji jualan atau keputusan. Jangan reka harga, diskaun atau testimoni.`;
+}
+
+// Pintasan arahan (PWA dan WhatsApp): "pesaing <teks>" jadi arahan analisis pesaing; "iklan <butiran>" jadi draf iklan.
+export function expandShortcut(text, m = null) {
+  const s = String(text || '');
+  const pc = s.match(/^pesaing\b[:\s]*([\s\S]*)$/i);
+  if (pc) return competitorInstruction(pc[1]);
+  const ik = s.match(/^iklan\b[:\s]*([\s\S]*)$/i);
+  if (ik) return adInstruction(ik[1], m?.iklan || '');
+  return text;
 }
 
 // Tanda pemenang A/B pada hasil Marketer terakhir dalam tugasan.

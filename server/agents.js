@@ -3,7 +3,8 @@ import { writerBlock, checkWriting, variantBlock } from './writer.js';
 import { formatBlock, formatList, structure, keyName } from './formats.js';
 import { editorBlock, editorVariants, editorVariantBlock } from './editor.js';
 import { marketerBlock, packageBlock } from './marketer.js';
-import { recentBlock, abBlock, eventsBlock } from './haq.js';
+import { recentBlock, abBlock, eventsBlock, adBlock } from './haq.js';
+import { reportBlock } from './insights.js';
 import { visualBlock, visualList, VISUALS } from './visuals.js';
 const VISUALS_IMG = step => VISUALS[step.format]?.kind !== 'video';
 import { toolsBlock, wantsTools, marketerToolsBlock } from './editortools.js';
@@ -16,7 +17,7 @@ export const AGENTS = [
   { id: 'ceo', name: 'CEO', role: 'Terima arahan pemilik dan agihkan kepada pasukan', model: 'claude-opus-5-5' },
   { id: 'writer', name: 'Writer', role: 'Copywriting: caption, iklan, skrip', model: 'claude-sonnet-5-5' },
   { id: 'editor', name: 'Editor', role: 'Edit poster dan video (ffmpeg; Remotion dan HyperFrames bila PC siap)', model: 'claude-sonnet-5-5' },
-  { id: 'marketer', name: 'Marketer', role: 'Pakej post siap guna untuk setiap platform media sosial: caption, hashtag, visual dan masa post (belum auto-post)', model: 'claude-sonnet-5-5' },
+  { id: 'marketer', name: 'Marketer', role: 'Pakej post setiap platform media sosial (auto-post Facebook, Instagram, Threads selepas pemilik lulus), laporan prestasi mingguan dan draf iklan', model: 'claude-sonnet-5-5' },
   { id: 'blaster', name: 'Blaster', role: 'Balas mesej pelanggan melalui bot OpenClaw', model: 'claude-sonnet-5-5' },
 ];
 
@@ -88,11 +89,14 @@ export function workerPrompt(step, instruction, previous, settings, prior) {
     if (editorVariants(step, e)) p += editorVariantBlock(e.variasi);
     if (VISUALS_IMG(step)) p += '\n\nDi hujung balasan, tulis satu baris "SEMAKAN:" yang jujur: saiz sepadan atau tidak, teks cukup besar, logo dan teks tetap ada atau tiada, nombor hubungi sama tepat dengan arahan. Kalau ada yang tidak dapat dibuat, tulis apa dan kenapa. Jangan tulis ok kalau tidak pasti.';
   }
-  if (step.agent === 'marketer') p += packageBlock((settings?.marketer || DEFAULTS.marketer).ab, step.now) + recentBlock(step.recent) + abBlock(step.abResults);
+  // Mod Marketer: laporan atau draf iklan menggantikan pakej post.
+  const mode = String(instruction).match(/^\[MOD: (LAPORAN|IKLAN)\]/m)?.[1];
+  if (step.agent === 'marketer' && mode) p += mode === 'LAPORAN' ? reportBlock() : adBlock();
+  else if (step.agent === 'marketer') p += packageBlock((settings?.marketer || DEFAULTS.marketer).ab, step.now) + recentBlock(step.recent) + abBlock(step.abResults);
   // Acara akan datang (kempen bermusim) untuk Marketer dan kalendar Writer.
   if (step.events) p += eventsBlock(step.events);
   // Visual dari Editor, atau gambar pemilik dalam arahan (WhatsApp): Marketer ubah saiz ikut setiap platform aktif.
-  if (step.agent === 'marketer' && (previous?.agent === 'editor' || OWNER_IMAGES.test(instruction))) p += marketerToolsBlock((settings?.marketer || DEFAULTS.marketer).platforms);
+  if (step.agent === 'marketer' && !mode && (previous?.agent === 'editor' || OWNER_IMAGES.test(instruction))) p += marketerToolsBlock((settings?.marketer || DEFAULTS.marketer).platforms);
   if (prior) p += `\n\nIni susulan. Hasil kau sebelum ini dalam tugasan yang sama:\n"""\n${clipC(prior, 3000)}\n"""\nBaiki atau ubah hasil itu ikut tugasan di atas.`;
   if (previous) p += `\n\nHasil daripada agent sebelum ini (${previous.agent}):\n"""\n${previous.output}\n"""`;
   if (step.agent === 'editor') p += visualBrief(previous);

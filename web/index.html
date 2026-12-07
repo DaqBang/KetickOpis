@@ -458,6 +458,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
         <div class="fld"><label for="mk-hashtag">Bank hashtag</label><textarea id="mk-hashtag" data-m="hashtag" maxlength="800" rows="3" placeholder="Cth: #cctv #tiandy #cctvkl #cctvselangor #keselamatanrumah"></textarea></div>
         <div class="fld"><label for="mk-cta">Bank CTA</label><textarea id="mk-cta" data-m="cta" maxlength="600" rows="3" placeholder="Cth: WhatsApp 01x-xxx xxxx untuk sebut harga percuma | Klik butang mesej sekarang"></textarea></div>
         <div class="fld"><label class="chk"><input type="checkbox" id="mkAb"> Versi A/B</label><span class="hint">Setiap platform dapat dua pakej (A dan B) dengan ayat pembuka dan CTA berbeza. Tekan "🏆 A menang" atau "B menang" selepas lihat respons, supaya Marketer ikut gaya yang menjadi.</span></div>
+        <div class="fld"><label for="mk-iklan">Bajet dan kawasan iklan</label><input id="mk-iklan" data-m="iklan" maxlength="300" placeholder="Cth: RM20 sehari, Lembah Klang, umur 28-55"><span class="hint">Untuk draf iklan: arahan <b>iklan &lt;butiran&gt;</b>. Kau pasang iklan sendiri di Ads Manager.</span></div>
         <div class="fld"><label for="mk-elak">Elakkan</label><textarea id="mk-elak" data-m="elak" maxlength="500" rows="2" placeholder="Cth: hashtag tidak berkaitan, sebut nama pesaing"></textarea></div>
       </fieldset>
       <fieldset>
@@ -479,7 +480,8 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
         <div class="fld"><label for="mtTh">Threads user ID</label><input id="mtTh" inputmode="numeric" autocomplete="off"></div>
         <div class="fld"><label for="mtThTok">Token Threads</label><input id="mtThTok" type="password" autocomplete="off" placeholder="Kosongkan untuk kekalkan token sekarang"><span class="hint">Token Threads diperbaharui sendiri setiap minggu.</span></div>
         <div class="fld"><label for="mtVer">Versi Graph API</label><input id="mtVer" autocomplete="off" placeholder="v25.0"></div>
-        <div><button class="btn2" type="button" id="mtSave">Simpan sambungan</button> <button class="btn2" type="button" id="mtTest">Uji sambungan</button></div>
+        <div><button class="btn2" type="button" id="mtSave">Simpan sambungan</button> <button class="btn2" type="button" id="mtTest">Uji sambungan</button> <button class="btn2" type="button" id="mtReport">📊 Laporan 7 hari sekarang</button></div>
+        <p class="hint">Laporan prestasi dari Meta Insights dihantar sendiri setiap Isnin 9 pagi (kalau ada post minggu itu), atau WhatsApp <b>haq laporan</b>.</p>
         <p class="smsg" id="mtMsg" role="status"></p>
       </fieldset>
       <fieldset>
@@ -800,13 +802,14 @@ const PLBL = { CAPTION: 'Caption', HASHTAG: 'Hashtag', SKRIP: 'Skrip', MESEJ: 'M
 // Mesej dalam kotak jadual (bukan alert(), supaya tidak menyekat pelayar).
 function alertBox(box, text) { let p = box.querySelector('.smsg'); if (!p) { p = document.createElement('p'); p.className = 'smsg'; box.append(p); } p.textContent = text; }
 const PNAME = { fb: 'Facebook', ig: 'Instagram', threads: 'Threads' };
+const insightText = i => [['views', '👁'], ['reach', '👤'], ['likes', '❤'], ['comments', '💬'], ['shares', '🔁'], ['saves', '🔖']].filter(([k]) => typeof i[k] === 'number').map(([k, s]) => `${s} ${i[k]}`).join(' ');
 const PSTAT = { jadual: '📅 dijadual', menghantar: '⏳ menghantar', dipost: '✅ dipost', gagal: '❌ gagal', terlepas: '⏰ terlepas', batal: '🗑️ batal' };
 function postsHtml(t, s) {
   if (s.agent !== 'marketer' || !s.parts?.sections?.some(x => ['fb', 'ig', 'threads'].includes(x.platform))) return '';
   const ab = s.parts.sections.some(x => x.ab);
   const list = (t.posts || []).filter(p => p.status !== 'batal');
   return `<div class="sched"><b>📮 Auto-post</b>
-    ${list.map(p => `<div class="pr">${esc(PNAME[p.platform] || p.platform)} · ${esc(p.at)} · ${PSTAT[p.status] || esc(p.status)}${p.permalink ? ` · <a href="${esc(p.permalink)}" target="_blank" rel="noopener">lihat</a>` : ''}${p.status === 'jadual' ? ` <button type="button" class="cp" data-pcancel="${p.id}">Batal</button>` : ''}${p.status === 'gagal' || p.status === 'terlepas' ? ` <button type="button" class="cp" data-pretry="${p.id}">Cuba semula</button>` : ''}${p.error && p.status !== 'dipost' ? `<br><small class="err">${esc(p.error)}</small>` : ''}</div>`).join('')}
+    ${list.map(p => `<div class="pr">${esc(PNAME[p.platform] || p.platform)} · ${esc(p.at)} · ${PSTAT[p.status] || esc(p.status)}${p.permalink ? ` · <a href="${esc(p.permalink)}" target="_blank" rel="noopener">lihat</a>` : ''}${p.insights ? ` · <span title="Insights">${esc(insightText(p.insights))}</span>` : ''}${p.status === 'jadual' ? ` <button type="button" class="cp" data-pcancel="${p.id}">Batal</button>` : ''}${p.status === 'gagal' || p.status === 'terlepas' ? ` <button type="button" class="cp" data-pretry="${p.id}">Cuba semula</button>` : ''}${p.error && p.status !== 'dipost' ? `<br><small class="err">${esc(p.error)}</small>` : ''}</div>`).join('')}
     <div class="la">${ab ? `<select data-sver aria-label="Versi"><option>A</option><option>B</option></select>` : ''}<input type="datetime-local" data-sat aria-label="Masa post (kosong = ikut JADUAL pakej)"><button type="button" class="cp rdy" data-sched="${t.id}">📅 Jadual post</button></div>
     <small class="hint">Kosongkan masa untuk ikut JADUAL setiap pakej. Facebook, Instagram dan Threads sahaja; platform lain salin dengan tangan.</small></div>`;
 }
@@ -1219,6 +1222,11 @@ $('mtSave').addEventListener('click', async () => {
 $('mtIgFind').addEventListener('click', async () => {
   try { const m = await api('/api/meta/instagram', { method: 'POST' }); $('mtIg').value = m.igId; mtMsg('Instagram dijumpai dan disimpan: ' + m.igId); }
   catch (err) { mtMsg(err.message, true); }
+});
+$('mtReport').addEventListener('click', async () => {
+  mtMsg('Mengambil data Insights…');
+  try { const j = await api('/api/report', { method: 'POST' }); mtMsg(j.taskId ? `📊 Laporan sedang ditulis: tugasan #${j.taskId}.` : 'Tiada post untuk dilaporkan.'); }
+  catch (err) { mtMsg('Gagal: ' + err.message, true); }
 });
 $('mtTest').addEventListener('click', async () => {
   mtMsg('Menguji…');
