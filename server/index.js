@@ -11,11 +11,13 @@ import { extractFiles, resolveAllowed, saveToShared } from './files.js';
 import { loadSettings, saveSettings, DEFAULTS, COMPANY_FIELDS, PROMPT_MAX } from './settings.js';
 import { createWhatsApp, saveWaSettings } from './whatsapp.js';
 import { structure, FORMATS } from './formats.js';
-import { STATUSES } from './library.js';
+import { STATUSES, kindName } from './library.js';
 import { loadNames, saveName, DEFAULT_NAMES, NAME_MAX } from './names.js';
 import { loadWriter, saveWriter, WRITER_DEFAULTS, WRITER_FIELDS, WRITER_PROMPT_MAX, LANGS, EMOJIS } from './writer.js';
 import { loadEditor, saveEditor, EDITOR_DEFAULTS, EDITOR_FIELDS, EDITOR_PROMPT_MAX, GAYA } from './editor.js';
 import { VISUALS } from './visuals.js';
+import { loadMarketer, saveMarketer, parsePackages, MARKETER_DEFAULTS, MARKETER_FIELDS, MARKETER_PROMPT_MAX, MAX_SEMINGGU, PLATFORMS } from './marketer.js';
+import { installTools } from './editortools.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB = join(HERE, '..', 'web');
@@ -32,6 +34,11 @@ if (HOST !== '127.0.0.1' && HOST !== 'localhost' && !TOKEN) {
 const DB_FILE = process.env.DB_FILE || join(HERE, 'data', 'office.db');
 const store = makeStore(openDb(DB_FILE));
 const office = createOffice({ store, runAgent });
+// Alat video Editor: salin ke workspace Editor. Gagal pasang tidak menghentikan server.
+{
+  const t = installTools();
+  console.log(t.ok ? `Alat video Editor ${t.updated ? 'dipasang' : 'sedia'}: ${t.path}` : `Alat video Editor tidak dipasang: ${t.reason}`);
+}
 // Sesi WhatsApp disimpan sebelah pangkalan data (server/data/), jadi `office.sh update` tidak memadamnya.
 const wa = createWhatsApp({ office, store, authDir: join(dirname(DB_FILE), 'whatsapp-auth') });
 wa.start();
@@ -105,12 +112,24 @@ const server = createServer(async (req, res) => {
       if (req.method === 'PUT' && url.pathname === '/api/editor') {
         return json(res, 200, { editor: saveEditor(store, await body(req, 40000)) });
       }
+      if (req.method === 'GET' && url.pathname === '/api/marketer') {
+        return json(res, 200, {
+          marketer: loadMarketer(store), defaults: MARKETER_DEFAULTS, fields: MARKETER_FIELDS, promptMax: MARKETER_PROMPT_MAX, maxSeminggu: MAX_SEMINGGU,
+          platforms: Object.fromEntries(Object.entries(PLATFORMS).map(([k, v]) => [k, { name: v.name, rule: v.rule }])),
+        });
+      }
+      if (req.method === 'PUT' && url.pathname === '/api/marketer') {
+        return json(res, 200, { marketer: saveMarketer(store, await body(req, 40000)) });
+      }
       // Pustaka tulisan dan kalendar kandungan.
       if (req.method === 'GET' && url.pathname === '/api/library') {
         const p = url.searchParams;
         return json(res, 200, {
-          items: store.lib.list({ q: p.get('q') || '', format: p.get('format') || '', starred: p.get('starred') === '1', kalendar: p.get('kalendar') === '1' }),
-          formats: Object.fromEntries(Object.entries(FORMATS).map(([k, f]) => [k, f.name])), statuses: STATUSES,
+          // Fail yang masih wujud dilampirkan supaya PWA boleh pratonton: item Editor dari balasannya, draf Writer dari visual yang dipasang.
+          items: store.lib.list({ q: p.get('q') || '', format: p.get('format') || '', starred: p.get('starred') === '1', kalendar: p.get('kalendar') === '1', agent: p.get('visual') === '1' ? 'editor' : '' })
+            .map(it => ({ ...it, kind: kindName(it), files: extractFiles(it.agent === 'editor' ? it.text : it.media.join('\n')) })),
+          formats: { ...Object.fromEntries(Object.entries(FORMATS).map(([k, f]) => [k, f.name])), ...Object.fromEntries(Object.entries(VISUALS).map(([k, v]) => [k, v.name])), visual: 'Visual' },
+          statuses: STATUSES,
         });
       }
       const lb = url.pathname.match(/^\/api\/library\/(\d+)$/);
@@ -171,8 +190,10 @@ function withFiles(t) {
     files: s.output ? extractFiles(s.output) : [],
     // Hasil Writer dipecah ikut bahagian (formats.js) supaya PWA boleh beri butang salin setiap bahagian.
     ...(s.agent === 'writer' && s.output ? { parts: structure(s.output, s.format) } : {}),
+    // Hasil Marketer dipecah ikut pakej platform (marketer.js), guna UI salin yang sama.
+    ...(s.agent === 'marketer' && s.output ? { parts: parsePackages(s.output) } : {}),
     // Versi Writer: setiap versi dipecah ikut bahagian juga.
-    variants: s.variants ? JSON.parse(s.variants).map(v => ({ text: v, parts: structure(v, s.format) })) : null,
+    variants: s.variants ? JSON.parse(s.variants).map(v => ({ text: v, parts: structure(v, s.format), files: extractFiles(v) })) : null,
   })) };
 }
 

@@ -7,7 +7,7 @@ Ai Office: lima agent AI dalam satu pejabat. Pemilik beri arahan kepada CEO, CEO
 | `ceo` | Opus 5.5 | Terima arahan, pecahkan kepada langkah, agihkan |
 | `writer` | Sonnet 5.5 | Copywriting: caption, iklan, skrip |
 | `editor` | Sonnet 5.5 | Poster dan video (ffmpeg; Remotion dan HyperFrames bila PC siap) |
-| `marketer` | Sonnet 5.5 | Jadual dan auto-post |
+| `marketer` | Sonnet 5.5 | Pakej post siap guna setiap platform (auto-post kemudian) |
 | `blaster` | Sonnet 5.5 | Balas mesej pelanggan melalui bot OpenClaw |
 
 Kod ini tidak memanggil API rasmi dan tidak menyimpan API key. Semua kerja agent dihantar melalui CLI OpenClaw (`openclaw agent`), dan OpenClaw yang mengurus log masuk.
@@ -159,9 +159,26 @@ Tekan watak **Editor** di pejabat (nama paparan boleh ditukar, contoh Hanan), ke
 
 - **Gaya visual**: moden, korporat, meriah, minimal atau mewah.
 - **Warna jenama**, **logo** (laluan fail dalam workspace Editor), **fon**, **teks tetap** (contoh nombor WhatsApp, diletak di bawah poster dan gambar, dan di skrin akhir video) dan **elakkan** (perkara yang tidak mahu dalam visual).
+- **Bilangan versi**: 1 (default), 2 atau 3. Untuk poster dan gambar sahaja; video sentiasa satu versi. Editor simpan setiap versi sebagai fail berasingan dan tugasan berhenti dengan status **Tunggu kau**. PWA tunjuk gambar setiap versi dengan butang **Pilih versi n**; WhatsApp hantar gambar setiap versi, balas **pilih 2** (cara sama seperti versi Writer). Kalau Editor tidak ikut penanda versi, hasilnya dianggap satu versi dan tugasan terus berjalan.
 - **Prompt Editor**: boleh diedit. Butang **Guna prompt asal** isi semula prompt default.
 
 API: `GET /api/editor` dan `PUT /api/editor`. Disimpan dalam SQLite dengan kunci `editor`.
+
+## Tetapan Marketer
+
+Tekan agent Marketer (Haq) di pejabat, kemudian **⚙ Tetapan**. Hanya Marketer terima tetapan ini.
+
+- **Platform aktif**: Facebook, Instagram, TikTok, WhatsApp Status. Setiap platform ada peraturan sendiri (panjang caption, emoji, bilangan hashtag, CTA). TikTok dapat baris HOOK untuk 3 saat pertama video.
+- **Post seminggu**: sasaran untuk pelan mingguan (0 hingga 21).
+- **Waktu post** dan **Tema mingguan**: Marketer pilih masa dan sudut post ikut ini.
+- **Bank hashtag** dan **Bank CTA**: Marketer pilih dari bank dahulu supaya konsisten.
+- **Elakkan** dan **Prompt Marketer**: sama seperti agent lain.
+
+### Pakej post siap guna
+
+Marketer belum post sendiri. Hasilnya ialah satu pakej bagi setiap platform: masa cadangan, laluan visual dari Editor, caption dan hashtag. Pada kad tugasan, setiap pakej ada butang **Salin** (caption dan hashtag sekali), sedia ditampal ke platform. CEO letak Marketer di hujung aliran (Writer, Editor, kemudian Marketer), jadi pakej guna teks Writer dan fail visual Editor.
+
+Contoh arahan: "Buat post promosi pakej 4 kamera untuk Facebook dan WhatsApp Status, dengan poster".
 
 ## Jenis visual Editor
 
@@ -176,6 +193,27 @@ CEO pilih satu jenis visual untuk setiap langkah Editor (medan `format`). Kalau 
 | `thumbnail` | 1280 x 720 |
 | `video_reel` / `slideshow` | 1080 x 1920 (MP4) |
 | `video_landskap` | 1920 x 1080 (MP4) |
+
+## Alat video Editor
+
+`server/tools/hanan-video.mjs` membungkus ffmpeg supaya kerja video biasa jadi satu arahan. Ia memilih encoder yang ada pada peranti (`libx264`, `libopenh264`, `h264_mediacodec`, kemudian `mpeg4` dengan amaran), tidak pernah menimpa fail sedia ada (`nama-2.mp4`), dan mencetak `HASIL: <laluan>` pada baris akhir. Server menyalinnya ke `~/.openclaw/workspace-editor/tools/` setiap kali dihidupkan (jadi `office.sh update` dan `restart` sudah cukup), dan menambah cara guna pada tugasan Editor yang melibatkan video.
+
+```sh
+node ~/.openclaw/workspace-editor/tools/hanan-video.mjs <arahan> ...
+```
+
+| Arahan | Fungsi |
+|---|---|
+| `info <fail>` | Tempoh, saiz, FPS, ada audio atau tidak |
+| `trim <fail> <mula> <tamat\|+tempoh>` | Potong |
+| `compress <fail> [--mb 16] [--max 720]` | Mampat; `--mb` sasar saiz fail (contoh had WhatsApp) |
+| `concat <f1> <f2> ... [--size 1080x1920]` | Gabung klip berbeza saiz atau tanpa audio |
+| `audio <video> <muzik> [--vol 0.25]` | Tambah muzik latar, fade out di hujung |
+| `subs <video> <fail.srt>` | Bakar sarikata (perlu ffmpeg dengan libass) |
+| `convert <fail> <mp4\|gif\|mp3\|m4a\|wav\|jpg\|png>` | Tukar format atau ambil satu bingkai |
+| `slideshow <g1> <g2> ... [--sec 3] [--fade 0.6] [--size 1080x1920] [--music f]` | Gambar jadi video, peralihan lembut, latar kabur untuk gambar berbeza nisbah |
+
+Ujian hujung ke hujung dalam `server/test/hanan-video.test.js` guna ffmpeg sebenar dan dilangkau kalau ffmpeg tiada.
 
 ## Jenis tulisan Writer
 
@@ -247,6 +285,40 @@ Tekan **📚 Pustaka** di bahagian atas PWA.
 **WhatsApp**: `pustaka` (5 terbaru), `pustaka raya` (cari), `kalendar` (post draf 7 hari akan datang).
 
 API: `GET /api/library?q=&format=&starred=1&kalendar=1`, `PATCH /api/library/:id` dengan `{tarikh, status, starred, text}`, `DELETE /api/library/:id`. Jadual SQLite `library`.
+
+
+### Pustaka visual
+
+Hasil Editor yang menyebut fail dalam workspace disimpan juga (satu item bagi setiap langkah Editor). Tab **🎨 Visual** dalam Pustaka menunjuk pratonton gambar dan video dengan butang **Simpan ke tablet** dan **Kongsi**. Item visual ialah balasan Editor; fail dibaca dari workspace semasa paparan, jadi tiada salinan fail dibuat dan item tanpa fail yang wujud tidak disimpan.
+
+- **Guna semula** pada item visual menulis `pustaka #id` dalam arahan, dan CEO serta Editor dapat balasan lama (dengan laluan fail) sebagai asas, contohnya "tukar warna latar dari pustaka #5".
+- ⭐ pada item visual hanya penanda; hanya tulisan Writer dipakai sebagai contoh gaya.
+- WhatsApp: `pustaka` senaraikan tulisan dan visual (🎨), dan `pustaka visual` senaraikan visual sahaja serta hantar fail pertama setiap item.
+- API: `GET /api/library?visual=1`; setiap item ada `kind` dan `files`.
+
+### Writer ke Hanan: tulisan dengan visual
+
+Kalau pemilik mahu visual untuk tulisan, CEO letak langkah Writer dahulu, kemudian langkah Editor. Teks Writer dihantar kepada Editor bersama brief ikut jenis tulisan:
+
+- **Kalendar kandungan**: satu langkah Editor sahaja. Brief senaraikan setiap post (tarikh, platform, saiz dan idea visual; paling banyak 14 post) dan minta Editor mulakan setiap post dengan `=== POST n ===` diikuti laluan fail. Saiz ikut platform: TikTok 1080 x 1920, Instagram 1080 x 1080, Facebook 1200 x 630, lain-lain 1080 x 1080. Versi visual tidak diminta untuk kalendar.
+- **Skrip video** dan **iklan**: brief ikut bahagian skrip (babak, teks skrin) dan iklan (tajuk, butang).
+- **Caption dan lain-lain**: brief teks pendek pada visual yang sama tepat dengan teks Writer. Harga, nombor telefon dan tawaran tidak boleh direka.
+
+Marketer dan Blaster tetap menerima teks siap Writer walaupun Editor berada di tengah.
+
+### Visual dipasang pada draf
+
+Bila Editor menerima hasil Writer terus, fail visualnya dipasang pada draf Writer dalam Pustaka (lajur `media`), jadi tab Kalendar dan Pustaka menunjuk teks dan visual bersama.
+
+- Kalendar: fail dipadankan ikut penanda `=== POST n ===`. Tanpa penanda, fail dipadankan ikut urutan hanya kalau bilangan fail sama dengan bilangan post.
+- Draf tunggal menerima semua fail Editor (paling banyak 6). Kalau bilangan tidak sepadan, tiada apa dipasang supaya tidak tersalah padan; visual masih ada dalam tab Visual.
+- WhatsApp `kalendar` menunjuk nama fail dan menghantar visual pertama setiap draf (paling banyak 4 draf).
+
+### Semakan visual oleh CEO
+
+Semasa semakan, CEO dapat nota automatik: saiz piksel sebenar fail (PNG, JPEG, GIF, WebP dibaca dari kepala fail) dibanding saiz jenis visual atau platform post kalendar, gambar terlalu kecil, tiada fail dalam balasan Editor, dan fail logo Tetapan Editor yang tiada. Video tidak disemak saiznya.
+
+Semakan ini tidak membaca isi gambar. Teks yang terbaca, logo dan nombor telefon disemak CEO melalui senarai semak dan baris `SEMAKAN:` yang Editor diminta tulis di hujung balasan. Baris itu pengakuan Editor sendiri, bukan bukti; CEO diminta minta pembetulan kalau ia tiada atau mengaku ada yang tidak lengkap.
 
 ## WhatsApp CEO
 

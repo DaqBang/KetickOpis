@@ -4,6 +4,7 @@
 
 import { loadWriter, WRITER_DEFAULTS } from './writer.js';
 import { loadEditor, EDITOR_DEFAULTS } from './editor.js';
+import { loadMarketer, MARKETER_DEFAULTS } from './marketer.js';
 
 export const COMPANY_FIELDS = [
   { key: 'nama', label: 'Nama syarikat', max: 200 },
@@ -44,6 +45,8 @@ export const DEFAULTS = {
   writer: WRITER_DEFAULTS,
   // Tetapan Editor disimpan berasingan (editor.js), disertakan di sini atas sebab yang sama.
   editor: EDITOR_DEFAULTS,
+  // Tetapan Marketer (Haq) disimpan berasingan (marketer.js), atas sebab yang sama.
+  marketer: MARKETER_DEFAULTS,
 };
 export const MAX_RETRIES = 3;
 export const APPROVABLE = ['writer', 'editor', 'marketer', 'blaster'];
@@ -63,6 +66,7 @@ export function loadSettings(store) {
     recovery: { retries: Number.isInteger(saved.recovery?.retries) ? saved.recovery.retries : DEFAULTS.recovery.retries },
     writer: loadWriter(store),
     editor: loadEditor(store),
+    marketer: loadMarketer(store),
   };
 }
 

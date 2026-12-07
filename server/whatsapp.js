@@ -3,7 +3,8 @@
 // Bila tugasan siap, Laporan CEO, hasil akhir dan fail dihantar balik kepada pemilik.
 import { rmSync, mkdirSync } from 'node:fs';
 import { extractFiles, resolveAllowed } from './files.js';
-import { structure, stepKey, keyName, FORMATS } from './formats.js';
+import { structure, stepKey, keyName } from './formats.js';
+import { kindName } from './library.js';
 import { loadNames } from './names.js';
 
 export const DEFAULT_WA = { enabled: false, owner: '' };
@@ -41,7 +42,7 @@ export function saveWaSettings(store, input = {}) {
 }
 
 const clip = (t, n) => (t.length > n ? t.slice(0, n) + '\n[...]' : t);
-const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari)\n*kalendar*: post 7 hari akan datang\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
+const HELP = 'Hantar arahan kepada CEO dalam satu mesej, contoh:\n"Tulis caption Facebook pakej CCTV 4 kamera"\n\nArahan lain:\n*status*: lihat siapa sedang bekerja\n*lulus 12*: luluskan tugasan #12 (boleh tambah catatan)\n*tolak 12 sebab*: tolak langkah yang menunggu\n*cuba 12*: cuba semula tugasan yang gagal\n*pilih 2*: pilih versi Writer atau Editor (atau *pilih 12 2*)\n*pustaka*: 5 tulisan terbaru (*pustaka kata* untuk cari, *pustaka visual* untuk poster dan video)\n*kalendar*: post 7 hari akan datang\n\nUntuk ubah hasil tugasan, *balas (reply) laporan bot*, atau mula dengan nombornya: *#12 tukar warna merah*';
 const DECIDE_RE = /^(lulus|tolak)\b\s*#?(\d+)?\s*([\s\S]*)$/i;
 
 export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLib, log = console, fileOpts }) {
@@ -163,15 +164,27 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     }
     const pu = text.match(/^pustaka(?:\s+([\s\S]+))?$/i);
     if (pu) {
-      const items = store.lib.list({ q: pu[1]?.trim() || '', limit: 5 });
-      if (!items.length) return send(jid, { text: pu[1] ? `Tiada tulisan dalam pustaka dengan "${clip(pu[1], 40)}".` : 'Pustaka masih kosong. Tulisan Writer disimpan bila tugasan siap.' });
-      return send(jid, { text: `📚 *Pustaka*${pu[1] ? ` "${clip(pu[1], 40)}"` : ''}\n\n` + items.map(it => `*#${it.id}* ${FORMATS[it.format]?.name || 'Tulisan'}${it.starred ? ' ⭐' : ''}\n${clip(it.text, 300)}`).join('\n\n')
+      const visual = /^visual$/i.test(pu[1]?.trim() || '');
+      const items = store.lib.list({ q: visual ? '' : pu[1]?.trim() || '', agent: visual ? 'editor' : '', limit: 5 });
+      if (!items.length) return send(jid, { text: visual ? 'Belum ada visual dalam pustaka. Poster dan video Editor disimpan bila tugasan siap.' : pu[1] ? `Tiada tulisan dalam pustaka dengan "${clip(pu[1], 40)}".` : 'Pustaka masih kosong. Tulisan Writer dan visual Editor disimpan bila tugasan siap.' });
+      const head = it => `*#${it.id}* ${kindName(it)}${it.agent === 'editor' ? ' 🎨' : ''}${it.starred ? ' ⭐' : ''}`;
+      const body = it => it.agent === 'editor'
+        ? (extractFiles(it.text, fileOpts).map(f => f.name).join(', ') || clip(it.text, 150))
+        : clip(it.text, 300) + (it.media.length ? `\n📎 ${it.media.length} visual` : '');
+      await send(jid, { text: `📚 *Pustaka*${pu[1] ? ` "${clip(pu[1], 40)}"` : ''}\n\n` + items.map(it => `${head(it)}\n${body(it)}`).join('\n\n')
         + '\n\n_Guna semula: hantar arahan dengan *pustaka #id*, contoh "Tulis versi raya dari pustaka #' + items[0].id + '"._' });
+      // Pustaka visual: hantar juga fail pertama setiap item supaya boleh dilihat terus.
+      if (visual) for (const it of items) await sendFiles(jid, extractFiles(it.text, fileOpts).slice(0, 1), null, `#${it.id}`);
+      return;
     }
     if (/^kalendar$/i.test(text)) {
       const items = store.lib.upcoming(7);
       if (!items.length) return send(jid, { text: 'Tiada post draf untuk 7 hari akan datang. Cuba: "Buat kalendar kandungan minggu depan".' });
-      return send(jid, { text: '🗓️ *Kalendar 7 hari*\n\n' + items.map(it => `*${it.tarikh}*${it.platform ? ' · ' + it.platform : ''} (#${it.id})\n${clip(it.text, 400)}${it.visual ? '\n_Visual: ' + clip(it.visual, 150) + '_' : ''}`).join('\n\n') });
+      const media = it => extractFiles(it.media.join('\n'), fileOpts);
+      await send(jid, { text: '🗓️ *Kalendar 7 hari*\n\n' + items.map(it => `*${it.tarikh}*${it.platform ? ' · ' + it.platform : ''} (#${it.id})\n${clip(it.text, 400)}${it.visual ? '\n_Visual: ' + clip(it.visual, 150) + '_' : ''}${media(it).length ? '\n📎 ' + media(it).map(f => f.name).join(', ') : ''}`).join('\n\n') });
+      // Visual yang sudah dipasang pada draf: hantar fail pertama setiap draf (paling banyak 4 draf).
+      for (const it of items.filter(x => media(x).length).slice(0, 4)) await sendFiles(jid, media(it).slice(0, 1), null, `#${it.id}`);
+      return;
     }
     if (/^pilih\b/i.test(text)) return send(jid, { text: 'Tulis nombor versi, contoh *pilih 2*, atau *pilih 12 2* untuk tugasan #12.' });
     const c = text.match(/^cuba(?:\s+semula)?\s*#?(\d+)?\s*$/i);
@@ -228,18 +241,26 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     }
     msg += `\n\n_Balas mesej ini untuk minta perubahan pada tugasan #${t.id}._`;
     remember(await send(jid, { text: clip(msg, 12000) }), t.id);
+    const files = [];
+    for (const s of latest.values()) files.push(...extractFiles(s.output, fileOpts));
+    await sendFiles(jid, files, t.id);
+  }
+
+  // Hantar fail (gambar, video, audio, dokumen) yang dibenarkan dan tidak terlalu besar. Tiada pendua.
+  async function sendFiles(jid, found, taskId, label = '') {
     const files = [], seen = new Set();
-    for (const s of latest.values()) for (const f of extractFiles(s.output, fileOpts)) {
+    for (const f of found) {
       const r = resolveAllowed(f.path, fileOpts);
       if (r && !seen.has(r.real) && r.size <= MAX_FILE_BYTES) { seen.add(r.real); files.push(r); }
     }
     for (const f of files.slice(0, MAX_FILES)) {
       const src = { url: f.real };
-      const content = f.kind === 'image' && f.type !== 'image/gif' ? { image: src, caption: f.name }
-        : f.kind === 'video' ? { video: src, caption: f.name, mimetype: f.type }
+      const cap = label ? `${label} ${f.name}` : f.name;
+      const content = f.kind === 'image' && f.type !== 'image/gif' ? { image: src, caption: cap }
+        : f.kind === 'video' ? { video: src, caption: cap, mimetype: f.type }
         : f.kind === 'audio' ? { audio: src, mimetype: f.type }
         : { document: src, mimetype: f.type.split(';')[0], fileName: f.name };
-      try { remember(await send(jid, content), t.id); } catch (e) { log.error('[whatsapp] gagal hantar fail', f.name, e.message); }
+      try { const m = await send(jid, content); if (taskId != null) remember(m, taskId); } catch (e) { log.error('[whatsapp] gagal hantar fail', f.name, e.message); }
     }
   }
 
@@ -250,14 +271,19 @@ export function createWhatsApp({ office, store, authDir, loadLib = defaultLoadLi
     const jid = replyTo.get(e.taskId) || `${owner}@s.whatsapp.net`;
     const t = store.task(e.taskId);
     if (e.choose) {
-      let m = `✍️ Writer siapkan ${e.variants.length} versi untuk tugasan #${e.taskId}.\n${clip(t?.instruction || '', 150)}`;
+      const who = loadNames(store)[e.agent] || e.agent || 'Writer';
+      let m = `${e.agent === 'editor' ? '🎨' : '✍️'} ${who} siapkan ${e.variants.length} versi untuk tugasan #${e.taskId}.\n${clip(t?.instruction || '', 150)}`;
       e.variants.forEach((v, i) => {
-        const st = structure(v, e.format);
+        const st = e.agent === 'editor' ? null : structure(v, e.format);
         const ready = st?.ready && st.sections.every(x => st.ready.includes(x.text)) ? st.ready : v;
         m += `\n\n*Versi ${i + 1}*\n${clip(ready, 1500)}`;
       });
       m += `\n\nBalas *pilih 1*${e.variants.length > 2 ? ', *pilih 2* atau *pilih 3*' : ' atau *pilih 2*'}.`;
-      return remember(await send(jid, { text: clip(m, 12000) }), e.taskId);
+      const sent = await send(jid, { text: clip(m, 12000) });
+      remember(sent, e.taskId);
+      // Visual: hantar fail setiap versi supaya boleh dilihat sebelum memilih.
+      if (e.agent === 'editor') for (const [i, v] of e.variants.entries()) await sendFiles(jid, extractFiles(v, fileOpts).slice(0, 1), e.taskId, `Versi ${i + 1}:`);
+      return;
     }
     let msg = `⏸️ Tugasan #${e.taskId} perlukan kelulusan kau.\n${clip(t?.instruction || '', 150)}\n\n*${loadNames(store)[e.agent] || e.agent} akan:* ${clip(e.task || '', 600)}`;
     if (e.preview) msg += `\n\n*Hasil ${loadNames(store)[e.preview.agent] || e.preview.agent}:*\n${clip(e.preview.output, 2500)}`;

@@ -409,6 +409,7 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
         <legend>Jenama dan gaya visual</legend>
         <p class="hint">Editor ikut tetapan ini untuk semua poster, gambar dan video. Agent lain tidak terima tetapan ini.</p>
         <div class="fld"><label for="edGaya">Gaya visual</label><select id="edGaya"></select></div>
+        <div class="fld"><label for="edVar">Bilangan versi</label><select id="edVar"><option value="1">1 versi</option><option value="2">2 versi, aku pilih</option><option value="3">3 versi, aku pilih</option></select><span class="hint">Untuk poster dan gambar sahaja. Video sentiasa satu versi.</span></div>
         <div class="fld"><label for="ed-warna">Warna jenama</label><input id="ed-warna" data-e="warna" maxlength="300" placeholder="Cth: biru tua #0a3d91, putih, aksen oren #ff8a00"></div>
         <div class="fld"><label for="ed-logo">Logo (laluan fail)</label><input id="ed-logo" data-e="logo" maxlength="300" placeholder="Cth: ~/.openclaw/workspace-editor/brand/logo.png"></div>
         <div class="fld"><label for="ed-fon">Fon</label><input id="ed-fon" data-e="fon" maxlength="200" placeholder="Cth: Poppins Bold untuk tajuk, Roboto untuk teks lain"></div>
@@ -435,6 +436,44 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
   </form>
 </dialog>
 
+<dialog class="setd" id="mkDlg" aria-labelledby="mkTitle">
+  <form id="mkForm" method="dialog">
+    <div class="seth"><h2 id="mkTitle">Tetapan Marketer</h2><button class="x" type="button" id="mkClose" aria-label="Tutup">×</button></div>
+    <div class="setb2">
+      <fieldset>
+        <legend>Platform dan jadual</legend>
+        <p class="hint">Marketer sediakan pakej post siap guna (caption, hashtag, visual, masa) untuk setiap platform aktif. Belum auto-post: kau salin dan post sendiri.</p>
+        <div class="fld" role="group" aria-labelledby="mkPlatL"><b id="mkPlatL">Platform aktif</b><div id="mkPlat"></div></div>
+        <div class="fld"><label for="mkSem">Post seminggu</label><input id="mkSem" type="number" min="0" max="21" inputmode="numeric"><span class="hint">Sasaran untuk pelan mingguan. 0 = tiada sasaran.</span></div>
+        <div class="fld"><label for="mk-waktu">Waktu post</label><input id="mk-waktu" data-m="waktu" maxlength="300" placeholder="Cth: Isnin-Jumaat 8.30 malam, Sabtu 11 pagi"></div>
+        <div class="fld"><label for="mk-tema">Tema mingguan</label><textarea id="mk-tema" data-m="tema" maxlength="800" rows="3" placeholder="Cth: Isnin tip keselamatan, Rabu projek siap pasang, Jumaat promo, Ahad testimoni"></textarea></div>
+      </fieldset>
+      <fieldset>
+        <legend>Bank hashtag dan CTA</legend>
+        <p class="hint">Marketer pilih dari bank ini dahulu, supaya hashtag dan CTA konsisten.</p>
+        <div class="fld"><label for="mk-hashtag">Bank hashtag</label><textarea id="mk-hashtag" data-m="hashtag" maxlength="800" rows="3" placeholder="Cth: #cctv #tiandy #cctvkl #cctvselangor #keselamatanrumah"></textarea></div>
+        <div class="fld"><label for="mk-cta">Bank CTA</label><textarea id="mk-cta" data-m="cta" maxlength="600" rows="3" placeholder="Cth: WhatsApp 01x-xxx xxxx untuk sebut harga percuma | Klik butang mesej sekarang"></textarea></div>
+        <div class="fld"><label for="mk-elak">Elakkan</label><textarea id="mk-elak" data-m="elak" maxlength="500" rows="2" placeholder="Cth: hashtag tidak berkaitan, sebut nama pesaing"></textarea></div>
+      </fieldset>
+      <fieldset>
+        <legend>Peraturan platform</legend>
+        <p class="hint" id="mkRules"></p>
+      </fieldset>
+      <fieldset>
+        <legend>Prompt Marketer</legend>
+        <p class="hint">Cara Marketer berfikir dan bekerja. Tetapan di atas dan format pakej ditambah sendiri oleh sistem.</p>
+        <div class="fld"><label for="mkPrompt">Prompt</label><textarea id="mkPrompt" class="big" spellcheck="false"></textarea><span class="cnt" id="mkCnt"></span></div>
+        <div><button class="btn2" type="button" id="mkReset">Guna prompt asal</button></div>
+      </fieldset>
+    </div>
+    <div class="setf">
+      <span class="smsg" id="mkMsg" role="status"></span>
+      <button class="btn2" type="button" id="mkCancel">Batal</button>
+      <button class="go" type="submit" id="mkSave">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
 <style>
 .libbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.libbar input,.libbar select{flex:1 1 160px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink);font-size:16px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button{min-height:40px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:0 14px;font-weight:700}.tabs button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -445,13 +484,13 @@ button,input,textarea{font:inherit}button{cursor:pointer}:focus-visible{outline:
 .li .vis{font-size:13px;color:var(--mut);margin:0}.dayh{font:600 15px Fredoka,Nunito,sans-serif;margin:8px 0 0}.li.past{opacity:.6}
 </style>
 <dialog class="setd" id="libDlg" aria-labelledby="libTitle">
-  <div class="seth"><h2 id="libTitle">📚 Pustaka tulisan</h2><button class="x" type="button" id="libClose" aria-label="Tutup">×</button></div>
+  <div class="seth"><h2 id="libTitle">📚 Pustaka tulisan dan visual</h2><button class="x" type="button" id="libClose" aria-label="Tutup">×</button></div>
   <div class="setb2">
     <div class="tabs" role="group" aria-label="Paparan">
-      <button type="button" data-tab="all" aria-pressed="true">Semua</button><button type="button" data-tab="star" aria-pressed="false">⭐ Pilihan</button><button type="button" data-tab="cal" aria-pressed="false">🗓️ Kalendar</button>
+      <button type="button" data-tab="all" aria-pressed="true">Semua</button><button type="button" data-tab="star" aria-pressed="false">⭐ Pilihan</button><button type="button" data-tab="cal" aria-pressed="false">🗓️ Kalendar</button><button type="button" data-tab="vis" aria-pressed="false">🎨 Visual</button>
     </div>
-    <div class="libbar"><input id="libQ" type="search" placeholder="Cari tulisan…" aria-label="Cari tulisan"><select id="libF" aria-label="Jenis tulisan"><option value="">Semua jenis</option></select></div>
-    <p class="hint" id="libHint">Tulisan Writer disimpan sendiri bila tugasan siap. ⭐ tulisan terbaik: Writer guna sebagai contoh gaya untuk jenis yang sama.</p>
+    <div class="libbar"><input id="libQ" type="search" placeholder="Cari…" aria-label="Cari dalam pustaka"><select id="libF" aria-label="Jenis"><option value="">Semua jenis</option></select></div>
+    <p class="hint" id="libHint">Tulisan Writer dan visual Editor disimpan sendiri bila tugasan siap. ⭐ tulisan terbaik: Writer guna sebagai contoh gaya untuk jenis yang sama. ⭐ pada visual hanya penanda.</p>
     <div class="libl" id="libList"></div>
   </div>
   <div class="setf"><span class="smsg" id="libMsg" role="status"></span><button class="btn2" type="button" id="libDone">Tutup</button></div>
@@ -637,15 +676,15 @@ function describe(e) {
     if (e.status === 'planning') return ['ceo', 'sedang merancang'];
     if (e.status === 'running') return ['ceo', e.agents?.length ? 'agihkan kepada ' + e.agents.map(a => NAME[a] || a).join(' → ') : 'jawab terus tanpa pasukan'];
     if (e.status === 'reviewing') return ['ceo', `semak hasil tugasan #${e.taskId}`];
-    if (e.status === 'awaiting' && e.choose) return ['writer', `tugasan #${e.taskId}: ${e.variants.length} versi siap, tunggu kau pilih`];
+    if (e.status === 'awaiting' && e.choose) return [e.agent || 'writer', `tugasan #${e.taskId}: ${e.variants.length} versi siap, tunggu kau pilih`];
     if (e.status === 'awaiting') return ['ceo', `tugasan #${e.taskId}: tunggu kelulusan sebelum ${NAME[e.agent] || e.agent} mula`];
     if (e.status === 'running' && e.resumed) return ['ceo', `sambung tugasan #${e.taskId}`];
     if (e.status === 'done') return ['ceo', `tugasan #${e.taskId} siap` + (e.summary ? ': ' + short(e.summary, 100) : '')];
     if (e.status === 'error') return ['system', `tugasan #${e.taskId} gagal: ${short(e.error, 120)}`];
   }
   if (e.type === 'retry') return [e.agent, `gagal (${e.kind}), cuba semula ${e.attempt}/${e.of} dalam ${e.waitSec} saat: ${short(e.error, 80)}`];
-  if (e.type === 'library') return ['writer', `simpan ${e.ids.length} tulisan ke Pustaka (tugasan #${e.taskId})`];
-  if (e.type === 'choice') return ['system', `tugasan #${e.taskId}: versi ${e.chosen} Writer dipilih`];
+  if (e.type === 'library') return [e.agent || 'writer', `simpan ${e.ids.length} ${e.agent === 'editor' ? 'visual' : 'tulisan'} ke Pustaka (tugasan #${e.taskId})`];
+  if (e.type === 'choice') return ['system', `tugasan #${e.taskId}: versi ${e.chosen} ${NAME[e.agent] || e.agent || 'Writer'} dipilih`];
   if (e.type === 'approval') return ['system', `tugasan #${e.taskId}: ${NAME[e.agent] || e.agent} ${e.approved ? 'diluluskan' : 'ditolak'}${e.note ? ' (' + short(e.note, 60) + ')' : ''}`];
   if (e.type === 'review' && e.status === 'error') return ['system', `semakan CEO tugasan #${e.taskId} gagal, hasil diserah tanpa semakan`];
   if (e.type === 'step') {
@@ -671,6 +710,23 @@ function filesHtml(files) {
       <span class="fact"><button type="button" class="dl" data-save="${esc(f.path)}">Simpan ke tablet</button>${CAN_SHARE ? `<button type="button" class="sh" data-share="${esc(f.path)}" data-name="${esc(f.name)}">Kongsi</button>` : ''}</span>
       <small class="fmsg" role="status"></small></figcaption>
   </figure>`).join('')}</div>`;
+}
+// Simpan ke tablet atau kongsi fail hasil agent (dari senarai tugasan dan dari pustaka).
+async function fileClick(e) {
+  const sv = e.target.closest('[data-save]'), sh = e.target.closest('[data-share]');
+  const b = sv || sh, msg = b.closest('figcaption').querySelector('.fmsg');
+  b.disabled = true; msg.textContent = sv ? 'Menyimpan…' : 'Menyediakan…';
+  try {
+    if (sv) {
+      const r = await api('/api/file/save', { method: 'POST', body: JSON.stringify({ path: b.dataset.save }) });
+      msg.textContent = 'Disimpan: Download/AiOffice/' + r.name;
+    } else {
+      const blob = await (await fetch(fileUrl({ path: b.dataset.share }))).blob();
+      await navigator.share({ files: [new File([blob], b.dataset.name, { type: blob.type })], title: b.dataset.name });
+      msg.textContent = '';
+    }
+  } catch (err) { msg.textContent = err.name === 'AbortError' ? '' : (sv ? 'Gagal: ' : 'Tak dapat kongsi: ') + err.message; }
+  b.disabled = false;
 }
 function approvalHtml(t) {
   let w = null;
@@ -701,8 +757,9 @@ function taskHtml(t, open) {
 // Versi Writer yang menunggu pemilik pilih satu.
 const choosing = s => s.variants?.length && s.chosen == null;
 function chooseHtml(t, s) {
-  return `<div class="apbox chbox"><span><b>Writer siapkan ${s.variants.length} versi. Pilih satu.</b> Versi itu dihantar kepada agent seterusnya.</span>
+  return `<div class="apbox chbox"><span><b>${esc(NAME[s.agent] || s.agent)} siapkan ${s.variants.length} versi. Pilih satu.</b> Versi itu dihantar kepada agent seterusnya.</span>
     ${s.variants.map((v, i) => `<div class="ver"><div class="ph"><b>Versi ${i + 1}</b><button type="button" class="apok" data-pick="${t.id}:${i + 1}">Pilih versi ${i + 1}</button></div>
+      ${filesHtml(v.files)}
       ${v.parts ? v.parts.sections.map(x => `<div class="part"><div class="ph"><b>${esc(PLBL[x.label] || x.label)}</b></div><pre class="out">${esc(x.text)}</pre></div>`).join('') : `<pre class="out">${esc(v.text)}</pre>`}</div>`).join('')}
     <small class="fmsg" role="status"></small></div>`;
 }
@@ -711,7 +768,8 @@ const PLBL = { CAPTION: 'Caption', HASHTAG: 'Hashtag', SKRIP: 'Skrip', MESEJ: 'M
   'TEKS UTAMA PENDEK': 'Teks utama (pendek)', 'TEKS UTAMA PANJANG': 'Teks utama (panjang)', PENERANGAN: 'Penerangan', BUTANG: 'Butang' };
 function partsHtml(t, s) {
   const k = `${t.id}:${s.seq}`;
-  return `<div class="parts">${s.parts.sections.map((x, i) => `<div class="part"><div class="ph"><b>${esc(PLBL[x.label] || x.label)}</b><button type="button" class="cp" data-copy="${k}:${i}">Salin</button></div><pre class="out">${esc(x.text)}</pre></div>`).join('')}</div>
+  return `<div class="parts">${s.parts.sections.map((x, i) => `<div class="part"><div class="ph"><b>${esc(PLBL[x.label] || x.label)}</b><button type="button" class="cp" data-copy="${k}:${i}">Salin</button></div>${x.visual ? `<p class="hint">🖼 Visual: ${esc(x.visual)}</p>` : ''}<pre class="out">${esc(x.text)}</pre></div>`).join('')}</div>
+    ${s.parts.nota ? `<p class="hint">📝 ${esc(s.parts.nota)}</p>` : ''}
     ${s.parts.ready ? `<button type="button" class="cp rdy" data-copy="${k}:ready">📋 Salin siap post</button>` : ''}<button type="button" class="cp" data-copy="${k}">Salin teks penuh</button>`;
 }
 // Kemas kini ikut tugasan: hanya tugasan yang berubah dilukis semula, supaya video yang sedang dimainkan tidak terhenti.
@@ -776,23 +834,7 @@ $('tasks').addEventListener('click', async e => {
     catch (err) { box.querySelector('.fmsg').textContent = 'Gagal: ' + err.message; box.querySelectorAll('button').forEach(b => (b.disabled = false)); }
     return;
   }
-  const sv = e.target.closest('[data-save]'), sh = e.target.closest('[data-share]');
-  if (sv || sh) {
-    const b = sv || sh, msg = b.closest('figcaption').querySelector('.fmsg');
-    b.disabled = true; msg.textContent = sv ? 'Menyimpan…' : 'Menyediakan…';
-    try {
-      if (sv) {
-        const r = await api('/api/file/save', { method: 'POST', body: JSON.stringify({ path: b.dataset.save }) });
-        msg.textContent = 'Disimpan: Download/AiOffice/' + r.name;
-      } else {
-        const blob = await (await fetch(fileUrl({ path: b.dataset.share }))).blob();
-        await navigator.share({ files: [new File([blob], b.dataset.name, { type: blob.type })], title: b.dataset.name });
-        msg.textContent = '';
-      }
-    } catch (err) { msg.textContent = err.name === 'AbortError' ? '' : (sv ? 'Gagal: ' : 'Tak dapat kongsi: ') + err.message; }
-    b.disabled = false;
-    return;
-  }
+  if (e.target.closest('[data-save],[data-share]')) { await fileClick(e); return; }
   const b = e.target.closest('[data-copy]'); if (!b) return;
   const [tid, seq, part] = b.dataset.copy.split(':');
   const s = tasks.find(t => t.id === Number(tid))?.steps.find(x => x.seq === Number(seq));
@@ -1051,6 +1093,7 @@ async function openEditor() {
     $('edGaya').innerHTML = opts(j.gaya, e.gaya);
     for (const el of $('edForm').querySelectorAll('[data-e]')) el.value = e[el.dataset.e] || '';
     $('edPrompt').value = e.prompt;
+    $('edVar').value = String(e.variasi || 1);
     $('edSizes').textContent = Object.values(j.visuals).map(v => `${v.name}: ${v.w} x ${v.h}${v.kind === 'video' ? ' (video)' : ''}`).join(' · ');
     edCount(); edDirty = false; m.textContent = '';
   } catch (err) {
@@ -1074,7 +1117,7 @@ $('edReset').addEventListener('click', () => {
 });
 $('edForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const body = { prompt: $('edPrompt').value, gaya: $('edGaya').value };
+  const body = { prompt: $('edPrompt').value, gaya: $('edGaya').value, variasi: Number($('edVar').value) };
   for (const el of $('edForm').querySelectorAll('[data-e]')) body[el.dataset.e] = el.value;
   $('edSave').disabled = true; $('edMsg').textContent = 'Menyimpan…'; $('edMsg').classList.remove('bad');
   try {
@@ -1082,6 +1125,57 @@ $('edForm').addEventListener('submit', async e => {
     edDirty = false; $('edMsg').textContent = 'Disimpan. Terpakai mulai tugasan seterusnya.';
   } catch (err) { $('edMsg').textContent = 'Gagal simpan: ' + err.message; $('edMsg').classList.add('bad'); }
   $('edSave').disabled = false;
+});
+
+// ---------- Tetapan Marketer ----------
+let mkDef = null, mkMax = 6000, mkDirty = false;
+function mkCount() { const n = $('mkPrompt').value.length; $('mkCnt').textContent = n + ' / ' + mkMax; $('mkCnt').classList.toggle('over', n > mkMax); }
+async function openMarketer() {
+  const m = $('mkMsg');
+  $('mkTitle').textContent = 'Tetapan ' + NAME.marketer;
+  m.textContent = 'Memuatkan…'; m.classList.remove('bad');
+  $('mkDlg').showModal();
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
+  try {
+    const j = await api('/api/marketer', { signal: ctl.signal });
+    mkDef = j.defaults; mkMax = j.promptMax || mkMax;
+    const k = j.marketer;
+    $('mkPlat').innerHTML = Object.entries(j.platforms).map(([id, p]) => `<label class="chk"><input type="checkbox" data-plat="${id}" ${k.platforms.includes(id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('');
+    $('mkRules').innerHTML = Object.values(j.platforms).map(p => `<b>${esc(p.name)}</b>: ${esc(p.rule)}`).join('<br>');
+    for (const el of $('mkForm').querySelectorAll('[data-m]')) el.value = k[el.dataset.m] || '';
+    $('mkSem').value = k.seminggu; $('mkSem').max = j.maxSeminggu || 21;
+    $('mkPrompt').value = k.prompt;
+    mkCount(); mkDirty = false; m.textContent = '';
+  } catch (err) {
+    m.classList.add('bad');
+    m.textContent = err.name === 'AbortError' ? 'Server tidak menjawab. Semak: bash office.sh status'
+      : /Tiada laluan/.test(err.message) ? 'Server masih kod lama. Jalankan: bash office.sh restart'
+      : 'Tak dapat baca tetapan: ' + err.message;
+  } finally { clearTimeout(to); }
+}
+function closeMarketer() { if (mkDirty && !confirm('Perubahan belum disimpan. Tutup juga?')) return; $('mkDlg').close(); }
+$('mkClose').addEventListener('click', closeMarketer);
+$('mkCancel').addEventListener('click', closeMarketer);
+$('mkDlg').addEventListener('cancel', e => { if (mkDirty) { e.preventDefault(); closeMarketer(); } });
+$('mkForm').addEventListener('input', () => { mkDirty = true; mkCount(); });
+$('mkForm').addEventListener('change', () => { mkDirty = true; });
+$('mkReset').addEventListener('click', () => {
+  if (!mkDef) return;
+  if ($('mkPrompt').value !== mkDef.prompt && !confirm('Ganti prompt Marketer dengan prompt asal?')) return;
+  $('mkPrompt').value = mkDef.prompt; mkDirty = true; mkCount();
+  $('mkMsg').textContent = 'Prompt asal diisi. Tekan Simpan untuk guna.'; $('mkMsg').classList.remove('bad');
+});
+$('mkForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = { prompt: $('mkPrompt').value, seminggu: Number($('mkSem').value || 0),
+    platforms: [...$('mkPlat').querySelectorAll('[data-plat]:checked')].map(x => x.dataset.plat) };
+  for (const el of $('mkForm').querySelectorAll('[data-m]')) body[el.dataset.m] = el.value;
+  $('mkSave').disabled = true; $('mkMsg').textContent = 'Menyimpan…'; $('mkMsg').classList.remove('bad');
+  try {
+    await api('/api/marketer', { method: 'PUT', body: JSON.stringify(body) });
+    mkDirty = false; $('mkMsg').textContent = 'Disimpan. Terpakai mulai tugasan seterusnya.';
+  } catch (err) { $('mkMsg').textContent = 'Gagal simpan: ' + err.message; $('mkMsg').classList.add('bad'); }
+  $('mkSave').disabled = false;
 });
 
 // ---------- Pustaka dan kalendar ----------
@@ -1092,8 +1186,9 @@ const dayName = d => { const x = new Date(d + 'T00:00:00Z'); return `${DAYS[x.ge
 function libItemHtml(it) {
   const cal = libTab === 'cal';
   return `<div class="li${cal && it.tarikh < todayKL() ? ' past' : ''}" data-lib="${it.id}">
-    <div class="lh"><span><b>#${it.id}</b> · ${esc(libFmt[it.format] || 'Tulisan')}${it.platform ? ' · ' + esc(it.platform) : ''}${!cal && it.tarikh ? ' · ' + esc(it.tarikh) : ''}${it.status === 'dipost' ? ' · ✓ dipost' : ''}</span>
+    <div class="lh"><span><b>#${it.id}</b> · ${esc(it.kind || libFmt[it.format] || 'Tulisan')}${it.platform ? ' · ' + esc(it.platform) : ''}${!cal && it.tarikh ? ' · ' + esc(it.tarikh) : ''}${it.status === 'dipost' ? ' · ✓ dipost' : ''}</span>
       <button type="button" class="star" data-lstar aria-pressed="${it.starred ? 'true' : 'false'}" aria-label="Tulisan pilihan">${it.starred ? '★' : '☆'}</button></div>
+    ${filesHtml(it.files)}
     <pre class="out">${esc(it.text)}</pre>
     ${it.visual ? `<p class="vis">🎨 Visual: ${esc(it.visual)}</p>` : ''}
     <div class="la"><button type="button" class="cp" data-lcopy>Salin</button><button type="button" class="cp" data-luse>Guna semula</button>
@@ -1102,7 +1197,7 @@ function libItemHtml(it) {
 }
 function drawLib() {
   const box = $('libList');
-  if (!libItems.length) { box.innerHTML = `<p class="hint">${libTab === 'cal' ? 'Tiada post berjadual. Cuba arahan: "Buat kalendar kandungan 7 hari untuk Facebook dan Instagram".' : libTab === 'star' ? 'Belum ada tulisan pilihan. Tekan ☆ pada tulisan terbaik.' : 'Tiada tulisan lagi.'}</p>`; return; }
+  if (!libItems.length) { box.innerHTML = `<p class="hint">${libTab === 'cal' ? 'Tiada post berjadual. Cuba arahan: "Buat kalendar kandungan 7 hari untuk Facebook dan Instagram".' : libTab === 'star' ? 'Belum ada tulisan pilihan. Tekan ☆ pada tulisan terbaik.' : libTab === 'vis' ? 'Belum ada visual. Poster dan video Editor disimpan bila tugasan siap.' : 'Tiada tulisan lagi.'}</p>`; return; }
   if (libTab !== 'cal') { box.innerHTML = libItems.map(libItemHtml).join(''); return; }
   let h = '', last = '';
   for (const it of libItems) { if (it.tarikh !== last) { last = it.tarikh; h += `<h3 class="dayh">${esc(dayName(it.tarikh))}${it.tarikh === todayKL() ? ' · hari ini' : ''}</h3>`; } h += libItemHtml(it); }
@@ -1112,6 +1207,7 @@ async function loadLib() {
   const p = new URLSearchParams({ q: $('libQ').value.trim(), format: $('libF').value });
   if (libTab === 'star') p.set('starred', '1');
   if (libTab === 'cal') p.set('kalendar', '1');
+  if (libTab === 'vis') p.set('visual', '1');
   try {
     const j = await api('/api/library?' + p);
     libItems = j.items;
@@ -1132,6 +1228,8 @@ for (const b of ['libClose', 'libDone']) $(b).addEventListener('click', () => $(
 for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => openLib(b.dataset.tab));
 $('libQ').addEventListener('input', () => { clearTimeout(libT); libT = setTimeout(loadLib, 300); });
 $('libF').addEventListener('change', loadLib);
+// Butang Simpan/Kongsi pada fail visual dalam pustaka guna pengendali yang sama dengan senarai tugasan.
+$('libList').addEventListener('click', e => { if (e.target.closest('[data-save],[data-share]')) fileClick(e); });
 const libPatch = (id, body) => api('/api/library/' + id, { method: 'PATCH', body: JSON.stringify(body) });
 $('libList').addEventListener('click', async e => {
   const card = e.target.closest('[data-lib]'); if (!card) return;
@@ -1211,14 +1309,14 @@ async function loadAgent() {
 }
 function setAgTitle(id) {
   const a = LOOK[id];
-  $('agTitle').innerHTML = `<span style="color:${a.c}">${esc(NAME[id])}</span><small>${esc({ ceo: 'Terima arahan, rancang, agih dan semak kerja pasukan', writer: 'Copywriting: caption, iklan, skrip', editor: 'Poster dan video', marketer: 'Jadual dan post ke media sosial', blaster: 'Balas mesej pelanggan' }[id])}${NAME[id] !== DEF_NAME[id] ? ' · id: ' + id : ''}</small>`;
+  $('agTitle').innerHTML = `<span style="color:${a.c}">${esc(NAME[id])}</span><small>${esc({ ceo: 'Terima arahan, rancang, agih dan semak kerja pasukan', writer: 'Copywriting: caption, iklan, skrip', editor: 'Poster dan video', marketer: 'Pakej post siap guna untuk setiap platform', blaster: 'Balas mesej pelanggan' }[id])}${NAME[id] !== DEF_NAME[id] ? ' · id: ' + id : ''}</small>`;
 }
 function openAgent(id) {
   agOpen = id;
   setAgTitle(id);
   $('agName').value = NAME[id]; $('agName').placeholder = DEF_NAME[id];
-  $('agSet').classList.toggle('hide', id !== 'ceo' && id !== 'writer' && id !== 'editor');
-  $('agSet').textContent = id === 'writer' ? '⚙ Tetapan Writer' : id === 'editor' ? '⚙ Tetapan ' + NAME.editor : '⚙ Tetapan CEO';
+  $('agSet').classList.toggle('hide', id !== 'ceo' && id !== 'writer' && id !== 'editor' && id !== 'marketer');
+  $('agSet').textContent = id === 'writer' ? '⚙ Tetapan Writer' : id === 'editor' ? '⚙ Tetapan ' + NAME.editor : id === 'marketer' ? '⚙ Tetapan ' + NAME.marketer : '⚙ Tetapan CEO';
   $('agBody').innerHTML = '<p class="hint">Memuatkan…</p>';
   $('agDlg').showModal();
   loadAgent();
@@ -1237,7 +1335,7 @@ async function saveAgName() {
 $('agNameSave').addEventListener('click', saveAgName);
 $('agName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveAgName(); } });
 for (const b of ['agClose', 'agDone']) $(b).addEventListener('click', () => $('agDlg').close());
-$('agSet').addEventListener('click', () => { const id = agOpen; $('agDlg').close(); id === 'writer' ? openWriter() : id === 'editor' ? openEditor() : openSettings(); });
+$('agSet').addEventListener('click', () => { const id = agOpen; $('agDlg').close(); id === 'writer' ? openWriter() : id === 'editor' ? openEditor() : id === 'marketer' ? openMarketer() : openSettings(); });
 $('agBody').addEventListener('click', e => {
   const g = e.target.closest('[data-goto]'); if (!g) return;
   $('agDlg').close();
