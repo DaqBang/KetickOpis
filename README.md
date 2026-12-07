@@ -371,6 +371,16 @@ Perkara penting:
 
 API: `GET/PUT /api/whatsapp`, `POST /api/whatsapp/pair`, `POST /api/whatsapp/logout`.
 
+### Gambar dan post projek siap
+
+Hantar gambar kepada bot (satu, atau album sehingga 10 gambar). Gambar disimpan dalam `~/.openclaw/workspace-marketer/masuk/` (atau `~/.openclaw/workspace/masuk/` kalau workspace Marketer tiada) dan dilampirkan pada arahan:
+
+- Gambar dengan kapsyen: kapsyen jadi arahan, semua gambar album dilampirkan.
+- Gambar tanpa kapsyen: bot balas "N gambar diterima". Arahan teks seterusnya dalam 30 minit dapat gambar itu.
+- `projek <butiran>`: post projek siap dari gambar kerja pasang, contoh `projek Taman Melati, 4 kamera Tiandy`. Writer tulis caption projek (tanpa reka lokasi, pakej atau nama pelanggan), Marketer ubah saiz gambar ikut platform dan sediakan pakej post. Marketer beri NOTA kalau gambar tunjuk wajah, nombor rumah atau plat kereta.
+
+Hanya gambar dari nombor pemilik diterima. Had 15 MB setiap gambar.
+
 ## Fail yang dihasilkan agent
 
 Fail yang agent hasilkan (poster, video, audio, PDF) disimpan dalam folder workspace agent itu, contohnya `~/.openclaw/workspace-editor/`. Folder ni berada dalam storan peribadi app OpenClaw, jadi File Manager Android tidak boleh membukanya.

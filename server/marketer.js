@@ -94,7 +94,7 @@ export function packageBlock() {
   return `\n\nHasilkan PAKEJ POST untuk setiap platform. Ikut bentuk ini tepat, satu pakej bagi setiap platform:
 === PAKEJ: <nama platform> ===
 MASA: <hari dan masa cadangan post>
-VISUAL: <laluan penuh fail visual dari Editor, atau "tiada">
+VISUAL: <laluan penuh fail visual (dari Editor atau gambar pemilik; beberapa fail dipisah koma), atau "tiada">
 CAPTION:
 <caption siap post>
 HASHTAG:
